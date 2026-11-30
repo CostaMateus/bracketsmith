@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-11-30
+
+- Add PHP 7.4 support to the formatter and CLI alongside PHP 8.1 and newer.
+- Run the compatibility suite on PHP 7.4 with PHPUnit 9.6 on Linux and Windows.
+  Tests that use newer PHP syntax run only on runtimes that support it.
+
 ## 0.2.2 - 2026-11-25
 
 - Reject unknown CLI options before selecting any targets, accept options after

@@ -29,7 +29,7 @@ foreach ( array_slice( $argv, 1 ) as $argument )
         continue;
     }
 
-    if ( ! $end_options && str_starts_with( $argument, '-' ) )
+    if ( ! $end_options && strncmp( $argument, '-', 1 ) === 0 )
     {
         if ( ! in_array( $argument, [ '--dry-run', '--verbose', '--help' ], true ) )
         {

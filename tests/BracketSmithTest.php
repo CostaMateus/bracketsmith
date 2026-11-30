@@ -51,15 +51,15 @@ class BracketSmithTest extends TestCase
         yield 'nested dynamic offsets' => ['$a=$items[$keys[$indices[0]]];', '$a=$items[ $keys[ $indices[ 0 ] ] ];'];
         yield 'string offset' => ['$value="abc"[0];', '$value="abc"[ 0 ];'];
         yield 'quoted offset with literal brackets' => ['$value=$items["[key]"];', '$value=$items[ "[key]" ];'];
-        yield 'null coalescing and nullsafe access' => ['$a=$obj?->items()[0] ?? [1];', '$a=$obj?->items()[ 0 ] ?? [ 1 ];'];
+        yield 'null coalescing and nullsafe access' => ['$a=$obj?->items()[0] ?? [1];', '$a=$obj?->items()[ 0 ] ?? [ 1 ];', 80000];
         yield 'nested destructuring with holes' => ['[$a,,[$b]]=$rows;', '[ $a,,[ $b ] ]=$rows;'];
         yield 'keyed reference destructuring' => ['["x"=>&$a]=$row;', '[ "x"=>&$a ]=$row;'];
         yield 'legacy list with nested brackets' => ['list($a,[$b])=[1,[2]];', 'list($a,[ $b ])=[ 1,[ 2 ] ];'];
         yield 'foreach destructuring' => ['foreach($rows as [$a,$b]) { $out[]=[$a,$b]; }', 'foreach($rows as [ $a,$b ]) { $out[]=[ $a,$b ]; }'];
-        yield 'arrow functions and match' => ['$fn=fn($x)=>match($x) { 1=>[2], default=>[] };', '$fn=fn($x)=>match($x) { 1=>[ 2 ], default=>[] };'];
+        yield 'arrow functions and match' => ['$fn=fn($x)=>match($x) { 1=>[2], default=>[] };', '$fn=fn($x)=>match($x) { 1=>[ 2 ], default=>[] };', 80000];
         yield 'yield values' => ['$fn=function() { yield [1]; yield from [[2]]; };', '$fn=function() { yield [ 1 ]; yield from [ [ 2 ] ]; };'];
-        yield 'anonymous class and promoted default' => ['$obj=new class([1]) { public function __construct(public array $a=[2]) {} };', '$obj=new class([ 1 ]) { public function __construct(public array $a=[ 2 ]) {} };'];
-        yield 'enum method' => ['enum Choice { case A; public function values(): array { return [self::A]; } }', 'enum Choice { case A; public function values(): array { return [ self::A ]; } }'];
+        yield 'anonymous class and promoted default' => ['$obj=new class([1]) { public function __construct(public array $a=[2]) {} };', '$obj=new class([ 1 ]) { public function __construct(public array $a=[ 2 ]) {} };', 80000];
+        yield 'enum method' => ['enum Choice { case A; public function values(): array { return [self::A]; } }', 'enum Choice { case A; public function values(): array { return [ self::A ]; } }', 80100];
         yield 'spaces and tabs' => ["\$a=[\t1,[  2  ]\t];", '$a=[ 1,[ 2 ] ];'];
         yield 'multiline indentation' => ["\$a=[\n\t[1],\n    [2],\n];", "\$a=[\n\t[ 1 ],\n    [ 2 ],\n];"];
         yield 'CRLF indentation' => ["\$a=[\r\n    [1],\r\n];", "\$a=[\r\n    [ 1 ],\r\n];"];
@@ -110,7 +110,7 @@ function sample() {}
 PHP,
         ];
         foreach ($preserved as $name => $snippet) {
-            yield $name => [$snippet."\n".'$outside=[1];', $snippet."\n".'$outside=[ 1 ];'];
+            yield $name => [$snippet."\n".'$outside=[1];', $snippet."\n".'$outside=[ 1 ];', strpos($snippet, '#[') === 0 ? 80000 : 70400];
         }
     }
 
@@ -120,8 +120,9 @@ PHP,
         return array_values(array_map(static fn($token) => is_array($token) ? [$token[0], $token[1]] : $token, $tokens));
     }
 
+    /** @dataProvider bracketContexts */
     #[DataProvider('bracketContexts')]
-    public function test_contexts_preserve_tokens_and_produce_idempotent_expected_output(string $input, string $expected, int $minimumPhp = 80100): void
+    public function test_contexts_preserve_tokens_and_produce_idempotent_expected_output(string $input, string $expected, int $minimumPhp = 70400): void
     {
         if (PHP_VERSION_ID < $minimumPhp) {
             $this->markTestSkipped('This fixture requires PHP '.$minimumPhp.' syntax.');
@@ -149,16 +150,20 @@ PHP,
         yield 'append and string offsets' => ['$a=[]; $a[]="abc"; return $a[0][1];', 'b'];
         yield 'destructuring references' => ['$row=["x"=>1]; ["x"=>&$x]=$row; $x=2; return $row;', ['x'=>2]];
         yield 'foreach destructuring' => ['$out=[]; foreach([[1,2],[3,4]] as [$a,$b]) { $out[]=[$b,$a]; } return $out;', [[2,1],[4,3]]];
-        yield 'match and arrow' => ['$f=fn($x)=>match($x) { 1=>[2,3], default=>[] }; return $f(1);', [2,3]];
+        yield 'match and arrow' => ['$f=fn($x)=>match($x) { 1=>[2,3], default=>[] }; return $f(1);', [2,3], 80000];
         yield 'nested interpolation value' => [
             '$obj=new class { public function method($value) { return $value; } }; $items=["safe"]; return "{$obj->method("inner $items[0]")}";',
             'inner safe',
         ];
     }
 
+    /** @dataProvider executableCases */
     #[DataProvider('executableCases')]
-    public function test_formatting_preserves_results_of_controlled_php_snippets(string $body, mixed $expected): void
+    public function test_formatting_preserves_results_of_controlled_php_snippets(string $body, $expected, int $minimumPhp = 70400): void
     {
+        if (PHP_VERSION_ID < $minimumPhp) {
+            $this->markTestSkipped('This fixture requires PHP '.$minimumPhp.' syntax.');
+        }
         $input = '<?php '.$body;
         file_put_contents('original.php', $input);
         file_put_contents('formatted.php', $input);
@@ -260,7 +265,7 @@ PHP);
 namespace BracketSmith;
 function file_put_contents($path, $data, $flags = 0) {
     $result = \file_put_contents($path, $data, $flags);
-    if (str_starts_with(basename($path), 'bsm')) {
+    if (strncmp(basename($path), 'bsm', 3) === 0) {
         \file_put_contents(dirname($path).'/example.php', '<?php return [9];');
     }
     return $result;
@@ -292,10 +297,10 @@ PHP);
         chmod('example.php', 0666);
     }
 
-    public function test_bracket_spacing_is_normalized_without_reformatting_attribute_delimiters(): void
+    public function test_bracket_spacing_is_normalized(): void
     {
-        $input = "<?php\n#[A, B([1,2])]\nfunction demo() {\n    \$a=[    1, [\t2\t]    ]; \$b=[ ]; \$c=[];\n    \$d=[\n        3,\n    ];\n}\n";
-        $expected = "<?php\n#[A, B([1,2])]\nfunction demo() {\n    \$a=[ 1, [ 2 ] ]; \$b=[]; \$c=[];\n    \$d=[\n        3,\n    ];\n}\n";
+        $input = "<?php\nfunction demo() {\n    \$a=[    1, [\t2\t]    ]; \$b=[ ]; \$c=[];\n    \$d=[\n        3,\n    ];\n}\n";
+        $expected = "<?php\nfunction demo() {\n    \$a=[ 1, [ 2 ] ]; \$b=[]; \$c=[];\n    \$d=[\n        3,\n    ];\n}\n";
         file_put_contents('example.php', $input);
         $this->assertTrue((new BracketSmith())->processFile('example.php'));
         $this->assertSame($expected, file_get_contents('example.php'));
@@ -306,6 +311,10 @@ PHP);
 
     public function test_entire_attribute_groups_are_preserved_including_nested_arrays(): void
     {
+        if (PHP_VERSION_ID < 80000) {
+            $this->markTestSkipped('This fixture uses newer PHP syntax.');
+        }
+
         $attributes = [
             '#[Example([1])]',
             '#[Example([[1], [2]], empty: [ ], text: "] [")] #[Other([3])]',
@@ -349,6 +358,9 @@ PHP,
     public function test_exclusions_work_with_windows_directory_separators(): void
     {
         $method = (new \ReflectionClass(BracketSmith::class))->getMethod('shouldSkipFile');
+        if (PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
         $this->assertTrue($method->invoke(new BracketSmith(), 'project\\vendor\\dependency\\file.php'));
     }
 
@@ -419,6 +431,10 @@ PHP,
 
     public function test_formatter_preserves_strings_interpolation_heredocs_and_is_idempotent(): void
     {
+        if (PHP_VERSION_ID < 80100) {
+            $this->markTestSkipped('This fixture uses newer PHP syntax.');
+        }
+
         $input = <<<'PHP'
 <?php
 #[Example([1,2])]
@@ -516,29 +532,25 @@ PHP,
 
     public function test_it_can_process_a_simple_string()
     {
-        $bs = new BracketSmith( true );
-
-        $result = ( new \ReflectionClass( $bs ) )
-            ->getMethod( "addSpacesToArrays" )
-            ->invoke( $bs, "<?php return [1,2,3];" );
+        file_put_contents('example.php', '<?php return [1,2,3];');
+        $this->assertTrue((new BracketSmith())->processFile('example.php'));
+        $result = file_get_contents('example.php');
 
         $this->assertStringContainsString( "[ 1,2,3 ]", $result );
     }
 
     public function test_it_formats_brackets_without_touching_comments_or_strings()
     {
-        $bs = new BracketSmith( true );
-
-        $result = ( new \ReflectionClass( $bs ) )
-            ->getMethod( "addSpacesToArrays" )
-            ->invoke( $bs, <<<'PHP'
+        file_put_contents('example.php', <<<'PHP'
                 <?php
                 $array = [1, 'two', $three];
                 $value = $array[0];
                 $empty = [];
                 $string = "[do not touch]";
                 // [do not touch]
-            PHP );
+            PHP);
+        $this->assertTrue((new BracketSmith())->processFile('example.php'));
+        $result = file_get_contents('example.php');
 
         $this->assertStringContainsString( '$array = [ 1, \'two\', $three ];', $result );
         $this->assertStringContainsString( '$value = $array[ 0 ];', $result );

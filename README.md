@@ -11,17 +11,16 @@ untouched, including arrays, spaces, strings and comments inside their arguments
 
 ## Compatibility
 
-Version **0.2.2** supports PHP **8.1–8.6** and requires the native `tokenizer`
-extension. PHP 8.1 is retained for existing users but is already end of life;
-prefer a supported PHP release for new installations.
+BracketSmith supports PHP **7.4** and **8.1–8.6** and requires the native
+`json` and `tokenizer` extensions.
 
 BracketSmith has no Laravel or other runtime package dependency. It can format
 files in Laravel 12/13 projects without a service provider or Artisan bootstrap.
 The default directories follow common Laravel layouts; the selected CLI PHP
 runtime determines which PHP syntax can be understood by its tokenizer.
 
-Development dependencies resolve PHPUnit 10.5, 11.5, 12.5 or 13.2+ according to
-the PHP version. Tests run on PHP 8.1–8.6 on Linux and Windows in CI.
+Development dependencies resolve PHPUnit 9.6, 10.5, 11.5, 12.5 or 13.2+ according to
+the PHP version. Tests run on PHP 7.4 and 8.1–8.6 on Linux and Windows in CI.
 See [CHANGELOG.md](CHANGELOG.md) for the compatibility findings and validation.
 
 ---

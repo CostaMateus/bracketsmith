@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        php: ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
+        php: ['7.4', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
     name: PHP ${{ matrix.php }} / ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -30,5 +30,5 @@ jobs:
           tools: composer:v2
       - run: composer validate --strict
       - run: composer update --prefer-dist --no-interaction --no-progress --no-plugins
-      - run: composer test
+      - run: composer test ${{ matrix.php != '7.4' && '-- --fail-on-deprecation' || '' }}
       - run: composer audit

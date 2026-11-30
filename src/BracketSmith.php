@@ -52,6 +52,9 @@ class BracketSmith
      */
     private int $changed_count = 0;
 
+    private bool $dry_run;
+    private bool $verbose;
+
     /**
      * Constructor
      *
@@ -59,20 +62,11 @@ class BracketSmith
      * @param bool $verbose
      */
     public function __construct(
-        /**
-         * Dry-run mode (only checks, does not modify)
-         *
-         * @var bool
-         */
-        private readonly bool $dry_run = false,
-
-        /**
-         * Verbose mode (detailed output)
-         *
-         * @var bool
-         */
-        private readonly bool $verbose = false
+        bool $dry_run = false,
+        bool $verbose = false
     ) {
+        $this->dry_run = $dry_run;
+        $this->verbose = $verbose;
         $this->loadConfig();
     }
 
@@ -109,7 +103,7 @@ class BracketSmith
             if ( ! array_key_exists( $key, $config ) )
                 continue;
 
-            if ( ! is_array( $config[ $key ] ) || ! array_is_list( $config[ $key ] ) )
+            if ( ! is_array( $config[ $key ] ) )
                 throw new InvalidArgumentException( "$key must be a list of paths." );
 
             foreach ( $config[ $key ] as $path )
@@ -322,7 +316,7 @@ class BracketSmith
      */
     public function setInclude( array $include ) : self
     {
-        if ( ! array_is_list( $include ) )
+        if ( array_keys( $include ) !== array_keys( array_values( $include ) ) )
             throw new InvalidArgumentException( "include must be a list of paths." );
         foreach ( $include as $path )
             if ( ! is_string( $path ) || trim( $path ) === '' )
@@ -353,10 +347,11 @@ class BracketSmith
         $result = "";
         $contexts = [];
         $attribute_depth = 0;
+        $attribute_token = defined( 'T_ATTRIBUTE' ) ? T_ATTRIBUTE : null;
 
         foreach ( $tokens as $index => $token )
         {
-            if ( $contexts === [] && is_array( $token ) && $token[ 0 ] === T_ATTRIBUTE )
+            if ( $contexts === [] && is_array( $token ) && $token[ 0 ] === $attribute_token )
             {
                 $attribute_depth++;
                 $result .= $token[ 1 ];
@@ -440,7 +435,7 @@ class BracketSmith
                     || strpbrk( $previous[ 1 ], "\r\n" ) === false )
                     $result = rtrim( $result, " \t\f\v" );
 
-                if ( $result !== "" && ! str_ends_with( $result, "[" ) && ! preg_match( '/[ \r\n\t\f\v]\z/', $result ) )
+                if ( $result !== "" && substr( $result, -1 ) !== "[" && ! preg_match( '/[ \r\n\t\f\v]\z/', $result ) )
                     $result .= " ";
 
                 $result .= "]";
@@ -465,7 +460,7 @@ class BracketSmith
         $file_path = str_replace( '\\', '/', $file_path );
 
         foreach ( $this->exclude as $exclude_pattern )
-            if ( str_contains( $file_path, str_replace( '\\', '/', $exclude_pattern ) ) )
+            if ( strpos( $file_path, str_replace( '\\', '/', $exclude_pattern ) ) !== false )
                 return true;
 
         return false;
