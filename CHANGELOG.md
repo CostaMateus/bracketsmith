@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-22
+
+- Add the read-only `--check` CLI mode. It exits with status 2 when formatting is required and status 1 on operational errors. Existing dry-run exit codes are preserved.
+
+- Add Composer formatting scripts and enforce array spacing in CI alongside the Windows and Linux compatibility matrix.
+
 ## 0.3.0 - 2026-11-30
 
 - Add PHP 7.4 support to the formatter and CLI alongside PHP 8.1 and newer.

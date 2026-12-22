@@ -42,6 +42,94 @@ class BracketSmithTest extends TestCase
         return [proc_close($process), $output, $error];
     }
 
+
+    public function test_check_reports_all_differences_without_writing(): void
+    {
+        mkdir('source files');
+        mkdir('source files/ignored');
+        mkdir('tests');
+        file_put_contents('source files/a.php', '<?php return [1];');
+        file_put_contents('source files/ignored/no.php', '<?php return [9];');
+        file_put_contents('tests/b.php', '<?php return [ 2];');
+        file_put_contents('tests/clean.php', '<?php return [ 3 ];');
+        file_put_contents('-example.php', '<?php return [4];');
+        file_put_contents('bracketsmith.json', '{"include":["source files","tests"],"exclude":["ignored/"]}');
+        touch('source files/a.php', 1000000000);
+        $hash = hash_file('sha256', 'source files/a.php');
+
+        foreach ([['--check'], ['--verbose', '--check'], ['--check', '--verbose', 'source files', 'tests']] as $arguments) {
+            [$exit, $out, $err] = $this->cli($arguments);
+            $this->assertSame(2, $exit);
+            $this->assertSame('', $err);
+            $this->assertStringContainsString('Would reformat: source files/', str_replace('\\', '/', $out));
+            $this->assertStringContainsString('Would reformat: tests/', str_replace('\\', '/', $out));
+            $this->assertStringNotContainsString('no.php', $out);
+            $this->assertStringContainsString('3 files checked', $out);
+            if (in_array('--verbose', $arguments, true)) {
+                $this->assertStringContainsString('clean.php', $out);
+            }
+        }
+        clearstatcache();
+        $this->assertSame($hash, hash_file('sha256', 'source files/a.php'));
+        $this->assertSame(1000000000, filemtime('source files/a.php'));
+        $this->assertSame('<?php return [ 2];', file_get_contents('tests/b.php'));
+        $this->assertSame(2, $this->cli(['--check', '--', '-example.php'])[0]);
+        $this->assertSame(2, $this->cli([getcwd().'/source files/a.php', '--check'])[0]);
+        $this->assertSame(0, $this->cli(['--dry-run', 'tests/b.php'])[0]);
+        $this->assertSame('<?php return [ 2];', file_get_contents('tests/b.php'));
+        $this->assertSame(0, $this->cli(['tests/b.php'])[0]);
+        $this->assertSame(0, $this->cli(['--dry-run', 'tests/b.php'])[0]);
+        $this->assertSame(0, $this->cli(['--check', 'tests/b.php'])[0]);
+    }
+
+    public function test_check_errors_take_priority_and_go_to_stderr(): void
+    {
+        file_put_contents('format.php', '<?php return [1];');
+        file_put_contents('invalid.php', '<?php return [1;');
+        [$exit, $out, $err] = $this->cli(['--check', 'missing.php', 'format.php', 'invalid.php']);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('Would reformat: format.php', $out);
+        $this->assertStringContainsString('missing.php', $err);
+        $this->assertStringContainsString('invalid.php', $err);
+        $this->assertStringNotContainsString('missing.php', $out);
+
+        foreach ([['--check', '--dry-run'], ['--dry-run', '--check'], ['--check', '--unknown']] as $arguments) {
+            [$exit, $out, $err] = $this->cli(array_merge($arguments, ['format.php']));
+            $this->assertSame(1, $exit);
+            $this->assertSame('', $out);
+            $this->assertNotSame('', $err);
+            $this->assertSame('<?php return [1];', file_get_contents('format.php'));
+        }
+        file_put_contents('read-failure.php', '<?php return [5];');
+        file_put_contents('force-read-failure.php', <<<'PHP'
+<?php
+namespace BracketSmith;
+function file_get_contents($path) {
+    return basename($path) === 'read-failure.php' ? false : \file_get_contents($path);
+}
+PHP
+        );
+        [$exit, $out, $err] = $this->cli(['--check', 'read-failure.php'], ['-d', 'auto_prepend_file=force-read-failure.php']);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('Cannot read file: read-failure.php', $err);
+        $this->assertStringNotContainsString('read-failure.php', $out);
+        $this->assertSame('<?php return [5];', file_get_contents('read-failure.php'));
+
+        file_put_contents('bracketsmith.json', '{');
+        [$exit, $out, $err] = $this->cli(['--check']);
+        $this->assertSame(1, $exit);
+        $this->assertSame('', $out);
+        $this->assertNotSame('', $err);
+    }
+
+    public function test_check_preserves_empty_discovery(): void
+    {
+        [$exit, $out, $err] = $this->cli(['--check']);
+        $this->assertSame(0, $exit);
+        $this->assertStringContainsString('0 files checked', $out);
+        $this->assertSame('', $err);
+    }
+
     public static function bracketContexts(): iterable
     {
         yield 'nested compact arrays' => ['$a=[[1],[2]];', '$a=[ [ 1 ],[ 2 ] ];'];

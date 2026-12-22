@@ -27,7 +27,9 @@
         "bin/bracketsmith"
     ],
     "scripts": {
-        "test": "@php vendor/bin/phpunit --bootstrap vendor/autoload.php --fail-on-warning --fail-on-risky --colors=always tests"
+        "test": "@php vendor/bin/phpunit --bootstrap vendor/autoload.php --fail-on-warning --fail-on-risky --colors=always tests",
+        "format": "@php bin/bracketsmith src/ tests/",
+        "format:check": "@php bin/bracketsmith --check src/ tests/"
     },
     "minimum-stability": "stable",
     "prefer-stable": true,

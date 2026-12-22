@@ -47,7 +47,8 @@ vendor/bin/bracketsmith --dry-run
 
 Optional parameters:
 
-- `--dry-run` → only checks, without altering files.
+- `--dry-run` → previews changes without writing files.
+- `--check` → checks formatting and returns 2 when files would change.
 - `--verbose` → shows processed files.
 - `--help` → displays help information.
 - It is possible to pass specific files or directories:
@@ -81,6 +82,39 @@ or a guarantee of durability through power loss. Coordinate concurrent writers
 externally; earlier successful file changes are not rolled back if another fails.
 
 ---
+
+
+### Formatting checks in CI
+
+| Mode | Writes files | Exit status |
+| --- | --- | --- |
+| Default | Yes | 0 on success, 1 on error |
+| `--dry-run` | No | 0 on success, even when files would change, or 1 on error |
+| `--check` | No | 0 when clean, 1 on error, or 2 when formatting is required |
+
+Use `--check` to report every file that would change and fail the job when
+formatting is required. Operational errors go to STDERR and take priority over
+formatting differences. Add `--verbose` to list files that need no changes.
+Options may appear before or after paths. Use `--` for dash-prefixed filenames.
+Choose either `--check` or `--dry-run` for each invocation.
+
+Projects using BracketSmith as a Composer development dependency can use:
+
+~~~json
+{
+    "scripts": {
+        "format": "@php vendor/bin/bracketsmith",
+        "format:check": "@php vendor/bin/bracketsmith --check"
+    }
+}
+~~~
+
+Composer propagates the exit status to GitHub Actions:
+
+~~~yaml
+- name: Check PHP array formatting
+  run: composer format:check
+~~~
 
 ## ⚙️ Configuration
 

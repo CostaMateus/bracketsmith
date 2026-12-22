@@ -54,6 +54,7 @@ class BracketSmith
 
     private bool $dry_run;
     private bool $verbose;
+    private bool $checking = false;
 
     /**
      * Constructor
@@ -125,7 +126,7 @@ class BracketSmith
      */
     public function run( array $files_from_cli = [] ) : bool
     {
-        $this->log( "🔧 Processing array spacing..." );
+        $this->log( $this->checking ? "Checking PHP array formatting..." : "🔧 Processing array spacing..." );
 
         $success = true;
 
@@ -151,9 +152,30 @@ class BracketSmith
             }
         }
 
-        $this->log( $this->getSummary() );
+        if ( $this->checking )
+        {
+            $this->log( sprintf( "%d files checked.", $this->processed_count ) );
+            $this->log( $this->changed_count
+                ? sprintf( "%d files require formatting. Run bracketsmith to fix formatting issues.", $this->changed_count )
+                : ( $success ? "All files are correctly formatted." : "Check did not complete successfully." ) );
+        }
+        else
+            $this->log( $this->getSummary() );
 
         return $success;
+    }
+
+    public function check( array $files_from_cli = [] ) : bool
+    {
+        $this->checking = true;
+        try
+        {
+            return $this->run( $files_from_cli );
+        }
+        finally
+        {
+            $this->checking = false;
+        }
     }
 
     /**
@@ -167,7 +189,7 @@ class BracketSmith
     {
         if ( ! is_dir( $dir_path ) )
         {
-            $this->log( "⚠️ Directory not found: " . $dir_path );
+            $this->reportError( "⚠️ Directory not found: " . $dir_path );
 
             return false;
         }
@@ -202,7 +224,7 @@ class BracketSmith
         }
         catch ( Exception $e )
         {
-            $this->log( sprintf( "❌ Error processing directory %s: ", $dir_path ) . $e->getMessage() );
+            $this->reportError( sprintf( "❌ Error processing directory %s: ", $dir_path ) . $e->getMessage() );
 
             return false;
         }
@@ -219,7 +241,7 @@ class BracketSmith
     {
         if ( ! file_exists( $path ) )
         {
-            $this->log( "❌ Path not found: " . $path );
+            $this->reportError( "❌ Path not found: " . $path );
 
             return false;
         }
@@ -247,7 +269,7 @@ class BracketSmith
             if ( $content !== $new_content )
             {
                 token_get_all( $new_content, TOKEN_PARSE );
-                if ( ! $this->dry_run )
+                if ( ! $this->dry_run && ! $this->checking )
                 {
                     clearstatcache( true, $target );
                     $metadata = @stat( $target );
@@ -285,6 +307,8 @@ class BracketSmith
 
                     $this->verboseLog( "✅ Processed: " . $path );
                 }
+                elseif ( $this->checking )
+                    $this->log( "Would reformat: " . $path );
                 else
                 {
                     $this->verboseLog( "🔍 Would be processed: " . $path );
@@ -301,7 +325,7 @@ class BracketSmith
         }
         catch ( Exception | \ParseError $e )
         {
-            $this->log( sprintf( "❌ Error processing file %s: ", $path ) . $e->getMessage() );
+            $this->reportError( sprintf( "❌ Error processing file %s: ", $path ) . $e->getMessage() );
 
             return false;
         }
@@ -477,6 +501,14 @@ class BracketSmith
             return sprintf( "🔍 Verification completed: %d of %d files would require changes.", $this->changed_count, $this->processed_count );
 
         return sprintf( "✅ Processing completed: %d of %d files were changed.", $this->changed_count, $this->processed_count );
+    }
+
+    private function reportError( string $message ) : void
+    {
+        if ( $this->checking )
+            fwrite( STDERR, $message . "\n" );
+        else
+            $this->log( $message );
     }
 
     /**
