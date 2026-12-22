@@ -33,43 +33,131 @@ class BracketSmithTest extends TestCase
 
     private function cli(array $arguments, array $phpOptions = []): array
     {
-        $process = proc_open([PHP_BINARY, ...$phpOptions, dirname(__DIR__).'/bin/bracketsmith', ...$arguments], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        fclose($pipes[0]);
-        $output = stream_get_contents($pipes[1]);
-        $error = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        return [proc_close($process), $output, $error];
+        $process = proc_open([ PHP_BINARY, ...$phpOptions, dirname(__DIR__).'/bin/bracketsmith', ...$arguments ], [ 0 => [ 'pipe', 'r' ], 1 => [ 'pipe', 'w' ], 2 => [ 'pipe', 'w' ] ], $pipes);
+        fclose($pipes[ 0 ]);
+        $output = stream_get_contents($pipes[ 1 ]);
+        $error = stream_get_contents($pipes[ 2 ]);
+        fclose($pipes[ 1 ]);
+        fclose($pipes[ 2 ]);
+        return [ proc_close($process), $output, $error ];
+    }
+
+
+    public function test_check_reports_all_differences_without_writing(): void
+    {
+        mkdir('source files');
+        mkdir('source files/ignored');
+        mkdir('tests');
+        file_put_contents('source files/a.php', '<?php return [1];');
+        file_put_contents('source files/ignored/no.php', '<?php return [9];');
+        file_put_contents('tests/b.php', '<?php return [ 2];');
+        file_put_contents('tests/clean.php', '<?php return [ 3 ];');
+        file_put_contents('-example.php', '<?php return [4];');
+        file_put_contents('bracketsmith.json', '{"include":["source files","tests"],"exclude":["ignored/"]}');
+        touch('source files/a.php', 1000000000);
+        $hash = hash_file('sha256', 'source files/a.php');
+
+        foreach ([ [ '--check' ], [ '--verbose', '--check' ], [ '--check', '--verbose', 'source files', 'tests' ] ] as $arguments) {
+            [ $exit, $out, $err ] = $this->cli($arguments);
+            $this->assertSame(2, $exit);
+            $this->assertSame('', $err);
+            $this->assertStringContainsString('Would reformat: source files/', str_replace('\\', '/', $out));
+            $this->assertStringContainsString('Would reformat: tests/', str_replace('\\', '/', $out));
+            $this->assertStringNotContainsString('no.php', $out);
+            $this->assertStringContainsString('3 files checked', $out);
+            if (in_array('--verbose', $arguments, true)) {
+                $this->assertStringContainsString('clean.php', $out);
+            }
+        }
+        clearstatcache();
+        $this->assertSame($hash, hash_file('sha256', 'source files/a.php'));
+        $this->assertSame(1000000000, filemtime('source files/a.php'));
+        $this->assertSame('<?php return [ 2];', file_get_contents('tests/b.php'));
+        $this->assertSame(2, $this->cli([ '--check', '--', '-example.php' ])[ 0 ]);
+        $this->assertSame(2, $this->cli([ getcwd().'/source files/a.php', '--check' ])[ 0 ]);
+        $this->assertSame(0, $this->cli([ '--dry-run', 'tests/b.php' ])[ 0 ]);
+        $this->assertSame('<?php return [ 2];', file_get_contents('tests/b.php'));
+        $this->assertSame(0, $this->cli([ 'tests/b.php' ])[ 0 ]);
+        $this->assertSame(0, $this->cli([ '--dry-run', 'tests/b.php' ])[ 0 ]);
+        $this->assertSame(0, $this->cli([ '--check', 'tests/b.php' ])[ 0 ]);
+    }
+
+    public function test_check_errors_take_priority_and_go_to_stderr(): void
+    {
+        file_put_contents('format.php', '<?php return [1];');
+        file_put_contents('invalid.php', '<?php return [1;');
+        [ $exit, $out, $err ] = $this->cli([ '--check', 'missing.php', 'format.php', 'invalid.php' ]);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('Would reformat: format.php', $out);
+        $this->assertStringContainsString('missing.php', $err);
+        $this->assertStringContainsString('invalid.php', $err);
+        $this->assertStringNotContainsString('missing.php', $out);
+
+        foreach ([ [ '--check', '--dry-run' ], [ '--dry-run', '--check' ], [ '--check', '--unknown' ] ] as $arguments) {
+            [ $exit, $out, $err ] = $this->cli(array_merge($arguments, [ 'format.php' ]));
+            $this->assertSame(1, $exit);
+            $this->assertSame('', $out);
+            $this->assertNotSame('', $err);
+            $this->assertSame('<?php return [1];', file_get_contents('format.php'));
+        }
+        file_put_contents('read-failure.php', '<?php return [5];');
+        file_put_contents('force-read-failure.php', <<<'PHP'
+<?php
+namespace BracketSmith;
+function file_get_contents($path) {
+    return basename($path) === 'read-failure.php' ? false : \file_get_contents($path);
+}
+PHP
+        );
+        [ $exit, $out, $err ] = $this->cli([ '--check', 'read-failure.php' ], [ '-d', 'auto_prepend_file=force-read-failure.php' ]);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('Cannot read file: read-failure.php', $err);
+        $this->assertStringNotContainsString('read-failure.php', $out);
+        $this->assertSame('<?php return [5];', file_get_contents('read-failure.php'));
+
+        file_put_contents('bracketsmith.json', '{');
+        [ $exit, $out, $err ] = $this->cli([ '--check' ]);
+        $this->assertSame(1, $exit);
+        $this->assertSame('', $out);
+        $this->assertNotSame('', $err);
+    }
+
+    public function test_check_preserves_empty_discovery(): void
+    {
+        [ $exit, $out, $err ] = $this->cli([ '--check' ]);
+        $this->assertSame(0, $exit);
+        $this->assertStringContainsString('0 files checked', $out);
+        $this->assertSame('', $err);
     }
 
     public static function bracketContexts(): iterable
     {
-        yield 'nested compact arrays' => ['$a=[[1],[2]];', '$a=[ [ 1 ],[ 2 ] ];'];
-        yield 'empty arrays and append offsets' => ['$a=[ ]; $a[][]=1;', '$a=[]; $a[][]=1;'];
-        yield 'mixed nested keys' => ["\$a=['x'=>[1,2],0=>[]];", "\$a=[ 'x'=>[ 1,2 ],0=>[] ];"];
-        yield 'array unpacking and trailing comma' => ['$a=[...$left, ...$right,];', '$a=[ ...$left, ...$right, ];'];
-        yield 'nested dynamic offsets' => ['$a=$items[$keys[$indices[0]]];', '$a=$items[ $keys[ $indices[ 0 ] ] ];'];
-        yield 'string offset' => ['$value="abc"[0];', '$value="abc"[ 0 ];'];
-        yield 'quoted offset with literal brackets' => ['$value=$items["[key]"];', '$value=$items[ "[key]" ];'];
-        yield 'null coalescing and nullsafe access' => ['$a=$obj?->items()[0] ?? [1];', '$a=$obj?->items()[ 0 ] ?? [ 1 ];', 80000];
-        yield 'nested destructuring with holes' => ['[$a,,[$b]]=$rows;', '[ $a,,[ $b ] ]=$rows;'];
-        yield 'keyed reference destructuring' => ['["x"=>&$a]=$row;', '[ "x"=>&$a ]=$row;'];
-        yield 'legacy list with nested brackets' => ['list($a,[$b])=[1,[2]];', 'list($a,[ $b ])=[ 1,[ 2 ] ];'];
-        yield 'foreach destructuring' => ['foreach($rows as [$a,$b]) { $out[]=[$a,$b]; }', 'foreach($rows as [ $a,$b ]) { $out[]=[ $a,$b ]; }'];
-        yield 'arrow functions and match' => ['$fn=fn($x)=>match($x) { 1=>[2], default=>[] };', '$fn=fn($x)=>match($x) { 1=>[ 2 ], default=>[] };', 80000];
-        yield 'yield values' => ['$fn=function() { yield [1]; yield from [[2]]; };', '$fn=function() { yield [ 1 ]; yield from [ [ 2 ] ]; };'];
-        yield 'anonymous class and promoted default' => ['$obj=new class([1]) { public function __construct(public array $a=[2]) {} };', '$obj=new class([ 1 ]) { public function __construct(public array $a=[ 2 ]) {} };', 80000];
-        yield 'enum method' => ['enum Choice { case A; public function values(): array { return [self::A]; } }', 'enum Choice { case A; public function values(): array { return [ self::A ]; } }', 80100];
-        yield 'spaces and tabs' => ["\$a=[\t1,[  2  ]\t];", '$a=[ 1,[ 2 ] ];'];
-        yield 'multiline indentation' => ["\$a=[\n\t[1],\n    [2],\n];", "\$a=[\n\t[ 1 ],\n    [ 2 ],\n];"];
-        yield 'CRLF indentation' => ["\$a=[\r\n    [1],\r\n];", "\$a=[\r\n    [ 1 ],\r\n];"];
-        yield 'empty multiline array' => ["\$a=[\n    ];", "\$a=[\n    ];"];
-        yield 'block comments inside arrays' => ['$a=[/* [keep] */1/* ] */];', '$a=[ /* [keep] */1/* ] */ ];'];
-        yield 'line comment inside array' => ["\$a=[1, // [keep]\n    2];", "\$a=[ 1, // [keep]\n    2 ];"];
-        yield 'inline HTML and script' => ['?> <script>const x = [1,2];</script><?php $a=[1];', '?> <script>const x = [1,2];</script><?php $a=[ 1 ];'];
-        yield 'readonly class' => ['readonly class Fixture { public function __construct(public array $a=[1]) {} }', 'readonly class Fixture { public function __construct(public array $a=[ 1 ]) {} }', 80200];
-        yield 'typed class constant' => ['class Fixture { public const array ITEMS=[1]; }', 'class Fixture { public const array ITEMS=[ 1 ]; }', 80300];
-        yield 'property hook' => ['class Fixture { public array $items { get => [1]; } }', 'class Fixture { public array $items { get => [ 1 ]; } }', 80400];
+        yield 'nested compact arrays' => [ '$a=[[1],[2]];', '$a=[ [ 1 ],[ 2 ] ];' ];
+        yield 'empty arrays and append offsets' => [ '$a=[ ]; $a[][]=1;', '$a=[]; $a[][]=1;' ];
+        yield 'mixed nested keys' => [ "\$a=['x'=>[1,2],0=>[]];", "\$a=[ 'x'=>[ 1,2 ],0=>[] ];" ];
+        yield 'array unpacking and trailing comma' => [ '$a=[...$left, ...$right,];', '$a=[ ...$left, ...$right, ];' ];
+        yield 'nested dynamic offsets' => [ '$a=$items[$keys[$indices[0]]];', '$a=$items[ $keys[ $indices[ 0 ] ] ];' ];
+        yield 'string offset' => [ '$value="abc"[0];', '$value="abc"[ 0 ];' ];
+        yield 'quoted offset with literal brackets' => [ '$value=$items["[key]"];', '$value=$items[ "[key]" ];' ];
+        yield 'null coalescing and nullsafe access' => [ '$a=$obj?->items()[0] ?? [1];', '$a=$obj?->items()[ 0 ] ?? [ 1 ];', 80000 ];
+        yield 'nested destructuring with holes' => [ '[$a,,[$b]]=$rows;', '[ $a,,[ $b ] ]=$rows;' ];
+        yield 'keyed reference destructuring' => [ '["x"=>&$a]=$row;', '[ "x"=>&$a ]=$row;' ];
+        yield 'legacy list with nested brackets' => [ 'list($a,[$b])=[1,[2]];', 'list($a,[ $b ])=[ 1,[ 2 ] ];' ];
+        yield 'foreach destructuring' => [ 'foreach($rows as [$a,$b]) { $out[]=[$a,$b]; }', 'foreach($rows as [ $a,$b ]) { $out[]=[ $a,$b ]; }' ];
+        yield 'arrow functions and match' => [ '$fn=fn($x)=>match($x) { 1=>[2], default=>[] };', '$fn=fn($x)=>match($x) { 1=>[ 2 ], default=>[] };', 80000 ];
+        yield 'yield values' => [ '$fn=function() { yield [1]; yield from [[2]]; };', '$fn=function() { yield [ 1 ]; yield from [ [ 2 ] ]; };' ];
+        yield 'anonymous class and promoted default' => [ '$obj=new class([1]) { public function __construct(public array $a=[2]) {} };', '$obj=new class([ 1 ]) { public function __construct(public array $a=[ 2 ]) {} };', 80000 ];
+        yield 'enum method' => [ 'enum Choice { case A; public function values(): array { return [self::A]; } }', 'enum Choice { case A; public function values(): array { return [ self::A ]; } }', 80100 ];
+        yield 'spaces and tabs' => [ "\$a=[\t1,[  2  ]\t];", '$a=[ 1,[ 2 ] ];' ];
+        yield 'multiline indentation' => [ "\$a=[\n\t[1],\n    [2],\n];", "\$a=[\n\t[ 1 ],\n    [ 2 ],\n];" ];
+        yield 'CRLF indentation' => [ "\$a=[\r\n    [1],\r\n];", "\$a=[\r\n    [ 1 ],\r\n];" ];
+        yield 'empty multiline array' => [ "\$a=[\n    ];", "\$a=[\n    ];" ];
+        yield 'block comments inside arrays' => [ '$a=[/* [keep] */1/* ] */];', '$a=[ /* [keep] */1/* ] */ ];' ];
+        yield 'line comment inside array' => [ "\$a=[1, // [keep]\n    2];", "\$a=[ 1, // [keep]\n    2 ];" ];
+        yield 'inline HTML and script' => [ '?> <script>const x = [1,2];</script><?php $a=[1];', '?> <script>const x = [1,2];</script><?php $a=[ 1 ];' ];
+        yield 'readonly class' => [ 'readonly class Fixture { public function __construct(public array $a=[1]) {} }', 'readonly class Fixture { public function __construct(public array $a=[ 1 ]) {} }', 80200 ];
+        yield 'typed class constant' => [ 'class Fixture { public const array ITEMS=[1]; }', 'class Fixture { public const array ITEMS=[ 1 ]; }', 80300 ];
+        yield 'property hook' => [ 'class Fixture { public array $items { get => [1]; } }', 'class Fixture { public array $items { get => [ 1 ]; } }', 80400 ];
 
         $preserved = [
             'single-quoted string' => <<<'PHP'
@@ -110,14 +198,14 @@ function sample() {}
 PHP,
         ];
         foreach ($preserved as $name => $snippet) {
-            yield $name => [$snippet."\n".'$outside=[1];', $snippet."\n".'$outside=[ 1 ];', strpos($snippet, '#[') === 0 ? 80000 : 70400];
+            yield $name => [ $snippet."\n".'$outside=[1];', $snippet."\n".'$outside=[ 1 ];', strpos($snippet, '#[') === 0 ? 80000 : 70400 ];
         }
     }
 
     private static function semanticTokens(string $source): array
     {
-        $tokens = array_filter(token_get_all($source, TOKEN_PARSE), static fn($token) => !is_array($token) || $token[0] !== T_WHITESPACE);
-        return array_values(array_map(static fn($token) => is_array($token) ? [$token[0], $token[1]] : $token, $tokens));
+        $tokens = array_filter(token_get_all($source, TOKEN_PARSE), static fn($token) => !is_array($token) || $token[ 0 ] !== T_WHITESPACE);
+        return array_values(array_map(static fn($token) => is_array($token) ? [ $token[ 0 ], $token[ 1 ] ] : $token, $tokens));
     }
 
     /** @dataProvider bracketContexts */
@@ -139,18 +227,18 @@ PHP,
         $this->assertSame($tokens, self::semanticTokens($formatted));
         $smith = new BracketSmith();
         $this->assertTrue($smith->processFile('example.php'));
-        $this->assertSame(['processed' => 1, 'changed' => 0], $smith->getStats());
+        $this->assertSame([ 'processed' => 1, 'changed' => 0 ], $smith->getStats());
         $this->assertSame($formatted, file_get_contents('example.php'));
     }
 
     public static function executableCases(): iterable
     {
-        yield 'arrays and unpacking' => ['$a=[1,2]; return [...$a,3];', [1,2,3]];
-        yield 'nested offsets' => ['$a=[[10,20],[30]]; return $a[0][1];', 20];
-        yield 'append and string offsets' => ['$a=[]; $a[]="abc"; return $a[0][1];', 'b'];
-        yield 'destructuring references' => ['$row=["x"=>1]; ["x"=>&$x]=$row; $x=2; return $row;', ['x'=>2]];
-        yield 'foreach destructuring' => ['$out=[]; foreach([[1,2],[3,4]] as [$a,$b]) { $out[]=[$b,$a]; } return $out;', [[2,1],[4,3]]];
-        yield 'match and arrow' => ['$f=fn($x)=>match($x) { 1=>[2,3], default=>[] }; return $f(1);', [2,3], 80000];
+        yield 'arrays and unpacking' => [ '$a=[1,2]; return [...$a,3];', [ 1,2,3 ] ];
+        yield 'nested offsets' => [ '$a=[[10,20],[30]]; return $a[0][1];', 20 ];
+        yield 'append and string offsets' => [ '$a=[]; $a[]="abc"; return $a[0][1];', 'b' ];
+        yield 'destructuring references' => [ '$row=["x"=>1]; ["x"=>&$x]=$row; $x=2; return $row;', [ 'x'=>2 ] ];
+        yield 'foreach destructuring' => [ '$out=[]; foreach([[1,2],[3,4]] as [$a,$b]) { $out[]=[$b,$a]; } return $out;', [ [ 2,1 ],[ 4,3 ] ] ];
+        yield 'match and arrow' => [ '$f=fn($x)=>match($x) { 1=>[2,3], default=>[] }; return $f(1);', [ 2,3 ], 80000 ];
         yield 'nested interpolation value' => [
             '$obj=new class { public function method($value) { return $value; } }; $items=["safe"]; return "{$obj->method("inner $items[0]")}";',
             'inner safe',
@@ -177,8 +265,8 @@ PHP,
     {
         mkdir('app');
         file_put_contents('app/example.php', '<?php return [1,2];');
-        foreach ([['--dryrun'], ['--unknown'], ['--dry-run=true'], ['--help', '--unknown']] as $arguments) {
-            [$exit] = $this->cli($arguments);
+        foreach ([ [ '--dryrun' ], [ '--unknown' ], [ '--dry-run=true' ], [ '--help', '--unknown' ] ] as $arguments) {
+            [ $exit ] = $this->cli($arguments);
             $this->assertSame(1, $exit);
             $this->assertSame('<?php return [1,2];', file_get_contents('app/example.php'));
         }
@@ -189,7 +277,7 @@ PHP,
         mkdir('app');
         file_put_contents('app/example.php', '<?php return [1,2];');
         file_put_contents('--file.php', '<?php return [3,4];');
-        [$exit] = $this->cli(['--', '--file.php']);
+        [ $exit ] = $this->cli([ '--', '--file.php' ]);
         $this->assertSame(0, $exit);
         $this->assertSame('<?php return [ 3,4 ];', file_get_contents('--file.php'));
         $this->assertSame('<?php return [1,2];', file_get_contents('app/example.php'));
@@ -198,7 +286,7 @@ PHP,
     public function test_dry_run_option_after_a_path_is_still_read_only(): void
     {
         file_put_contents('example.php', '<?php return [1,2];');
-        [$exit] = $this->cli(['example.php', '--dry-run']);
+        [ $exit ] = $this->cli([ 'example.php', '--dry-run' ]);
         $this->assertSame(0, $exit);
         $this->assertSame('<?php return [1,2];', file_get_contents('example.php'));
     }
@@ -208,22 +296,22 @@ PHP,
         mkdir('app');
         file_put_contents('app/example.php', '<?php return [1,2];');
         file_put_contents('bracketsmith.json', '{"includes":["safe/"]}');
-        [$exit] = $this->cli([]);
+        [ $exit ] = $this->cli([]);
         $this->assertSame(1, $exit);
         $this->assertSame('<?php return [1,2];', file_get_contents('app/example.php'));
     }
 
     public function test_missing_custom_targets_fail_but_missing_defaults_are_optional(): void
     {
-        [$exit] = $this->cli([]);
+        [ $exit ] = $this->cli([]);
         $this->assertSame(0, $exit);
-        foreach (['missing.php', 'missing-directory/'] as $path) {
-            file_put_contents('bracketsmith.json', json_encode(['include' => [$path]]));
-            [$exit] = $this->cli([]);
+        foreach ([ 'missing.php', 'missing-directory/' ] as $path) {
+            file_put_contents('bracketsmith.json', json_encode([ 'include' => [ $path ] ]));
+            [ $exit ] = $this->cli([]);
             $this->assertSame(1, $exit, $path);
         }
         unlink('bracketsmith.json');
-        $this->assertFalse((new BracketSmith())->setInclude(['missing.php'])->run());
+        $this->assertFalse((new BracketSmith())->setInclude([ 'missing.php' ])->run());
         $this->assertFalse((new BracketSmith())->processDirectory('missing-directory/'));
     }
 
@@ -237,7 +325,7 @@ function file_put_contents($path, $data, $flags = 0) {
     return \file_put_contents($path, substr($data, 0, 10), $flags);
 }
 PHP);
-        [$exit] = $this->cli(['example.php'], ['-d', 'auto_prepend_file=inject.php']);
+        [ $exit ] = $this->cli([ 'example.php' ], [ '-d', 'auto_prepend_file=inject.php' ]);
         $this->assertSame(1, $exit);
         $this->assertSame('<?php return [1,2];', file_get_contents('example.php'));
         $this->assertSame([], glob($this->directory.'/bsm*'));
@@ -251,7 +339,7 @@ PHP);
 namespace BracketSmith;
 function rename($from, $to) { return false; }
 PHP);
-        [$exit] = $this->cli(['example.php'], ['-d', 'auto_prepend_file=inject.php']);
+        [ $exit ] = $this->cli([ 'example.php' ], [ '-d', 'auto_prepend_file=inject.php' ]);
         $this->assertSame(1, $exit);
         $this->assertSame('<?php return [1,2];', file_get_contents('example.php'));
         $this->assertSame([], glob($this->directory.'/bsm*'));
@@ -271,7 +359,7 @@ function file_put_contents($path, $data, $flags = 0) {
     return $result;
 }
 PHP);
-        [$exit] = $this->cli(['example.php'], ['-d', 'auto_prepend_file=inject.php']);
+        [ $exit ] = $this->cli([ 'example.php' ], [ '-d', 'auto_prepend_file=inject.php' ]);
         $this->assertSame(1, $exit);
         $this->assertSame('<?php return [9];', file_get_contents('example.php'));
         $this->assertSame([], glob($this->directory.'/bsm*'));
@@ -289,7 +377,7 @@ PHP);
         if (@link('example.php', 'linked.php')) {
             file_put_contents('example.php', '<?php return [3,4];');
             clearstatcache(true, 'example.php');
-            if (stat('example.php')['nlink'] > 1) {
+            if (stat('example.php')[ 'nlink' ] > 1) {
                 $this->assertFalse((new BracketSmith())->processFile('example.php'));
                 $this->assertSame('<?php return [3,4];', file_get_contents('linked.php'));
             }
@@ -306,7 +394,7 @@ PHP);
         $this->assertSame($expected, file_get_contents('example.php'));
         $smith = new BracketSmith();
         $this->assertTrue($smith->processFile('example.php'));
-        $this->assertSame(['processed' => 1, 'changed' => 0], $smith->getStats());
+        $this->assertSame([ 'processed' => 1, 'changed' => 0 ], $smith->getStats());
     }
 
     public function test_entire_attribute_groups_are_preserved_including_nested_arrays(): void
@@ -329,21 +417,21 @@ PHP,
             $input = '<?php '.$attribute.' function demo() { return [[1]]; }';
             token_get_all($input, TOKEN_PARSE);
             file_put_contents('example.php', $input);
-            [$exit] = $this->cli(['--dry-run', 'example.php']);
+            [ $exit ] = $this->cli([ '--dry-run', 'example.php' ]);
             $this->assertSame(0, $exit);
             $this->assertSame($input, file_get_contents('example.php'));
-            [$exit] = $this->cli(['example.php']);
+            [ $exit ] = $this->cli([ 'example.php' ]);
             $this->assertSame(0, $exit);
             $this->assertSame('<?php '.$attribute.' function demo() { return [ [ 1 ] ]; }', file_get_contents('example.php'));
             $smith = new BracketSmith();
             $this->assertTrue($smith->processFile('example.php'));
-            $this->assertSame(['processed' => 1, 'changed' => 0], $smith->getStats());
+            $this->assertSame([ 'processed' => 1, 'changed' => 0 ], $smith->getStats());
         }
     }
 
     public function test_cli_returns_failure_for_a_missing_file(): void
     {
-        [$exit, $output] = $this->cli(['missing.php']);
+        [ $exit, $output ] = $this->cli([ 'missing.php' ]);
         $this->assertSame(1, $exit, $output);
     }
 
@@ -378,7 +466,7 @@ PHP,
         mkdir('app');
         file_put_contents('app/example.php', '<?php return [1,2];');
         file_put_contents('bracketsmith.json', '{invalid');
-        [$exit] = $this->cli([]);
+        [ $exit ] = $this->cli([]);
         $this->assertSame('<?php return [1,2];', file_get_contents('app/example.php'));
         $this->assertSame(1, $exit);
     }
@@ -393,10 +481,10 @@ PHP,
     public function test_configuration_rejects_array_roots_and_object_path_lists(): void
     {
         mkdir('app');
-        foreach (['[]', '["app/"]', '{"include":{"0":"app/"}}'] as $json) {
+        foreach ([ '[]', '["app/"]', '{"include":{"0":"app/"}}' ] as $json) {
             file_put_contents('app/example.php', '<?php return [1,2];');
             file_put_contents('bracketsmith.json', $json);
-            [$exit] = $this->cli([]);
+            [ $exit ] = $this->cli([]);
             $this->assertSame(1, $exit, $json);
             $this->assertSame('<?php return [1,2];', file_get_contents('app/example.php'));
         }
@@ -407,7 +495,7 @@ PHP,
         mkdir('app');
         file_put_contents('app/example.php', '<?php return [1,2];');
         file_put_contents('bracketsmith.json', '{}');
-        [$exit] = $this->cli([]);
+        [ $exit ] = $this->cli([]);
         $this->assertSame(0, $exit);
         $this->assertSame('<?php return [ 1,2 ];', file_get_contents('app/example.php'));
     }
@@ -420,7 +508,7 @@ PHP,
             if (is_writable('example.php')) {
                 $this->markTestSkipped('The current account bypasses file write permissions.');
             }
-            [$exit, $output] = $this->cli(['example.php']);
+            [ $exit, $output ] = $this->cli([ 'example.php' ]);
             $this->assertSame(1, $exit);
             $this->assertSame('<?php return [1,2];', file_get_contents('example.php'));
             $this->assertStringContainsString('0 of 1', $output);
@@ -458,13 +546,13 @@ PHP;
         file_put_contents('example.php', $input);
         $this->assertTrue((new BracketSmith())->processFile('example.php'));
         $formatted = file_get_contents('example.php');
-        $tokens = static fn(string $code) => array_values(array_filter(token_get_all($code, TOKEN_PARSE), static fn($token) => !is_array($token) || $token[0] !== T_WHITESPACE));
+        $tokens = static fn(string $code) => array_values(array_filter(token_get_all($code, TOKEN_PARSE), static fn($token) => !is_array($token) || $token[ 0 ] !== T_WHITESPACE));
         // Compare token types/text without line positions, which whitespace may change.
-        $semantic = static fn(array $items) => array_map(static fn($token) => is_array($token) ? [$token[0], $token[1]] : $token, $items);
+        $semantic = static fn(array $items) => array_map(static fn($token) => is_array($token) ? [ $token[ 0 ], $token[ 1 ] ] : $token, $items);
         $this->assertSame($semantic($tokens($input)), $semantic($tokens($formatted)));
         $smith = new BracketSmith();
         $this->assertTrue($smith->processFile('example.php'));
-        $this->assertSame(['processed' => 1, 'changed' => 0], $smith->getStats());
+        $this->assertSame([ 'processed' => 1, 'changed' => 0 ], $smith->getStats());
     }
 
     public function test_nested_interpolated_strings_remain_valid_and_unchanged(): void
@@ -491,15 +579,15 @@ PHP,
             $input = '<?php '.$expression.'; $outside=[1,2];';
             token_get_all($input, TOKEN_PARSE);
             file_put_contents('example.php', $input);
-            [$exit] = $this->cli(['--dry-run', 'example.php']);
+            [ $exit ] = $this->cli([ '--dry-run', 'example.php' ]);
             $this->assertSame(0, $exit);
             $this->assertSame($input, file_get_contents('example.php'));
-            [$exit] = $this->cli(['example.php']);
+            [ $exit ] = $this->cli([ 'example.php' ]);
             $this->assertSame(0, $exit);
             $formatted = file_get_contents('example.php');
             token_get_all($formatted, TOKEN_PARSE);
             $this->assertSame('<?php '.$expression.'; $outside=[ 1,2 ];', $formatted);
-            [$exit, $output] = $this->cli(['example.php']);
+            [ $exit, $output ] = $this->cli([ 'example.php' ]);
             $this->assertSame(0, $exit);
             $this->assertStringContainsString('0 of 1', $output);
         }
@@ -509,8 +597,8 @@ PHP,
     {
         $input = '<?php $array=[1,2;';
         file_put_contents('example.php', $input);
-        foreach ([['--dry-run', 'example.php'], ['example.php']] as $arguments) {
-            [$exit] = $this->cli($arguments);
+        foreach ([ [ '--dry-run', 'example.php' ], [ 'example.php' ] ] as $arguments) {
+            [ $exit ] = $this->cli($arguments);
             $this->assertSame(1, $exit);
             $this->assertSame($input, file_get_contents('example.php'));
         }
@@ -519,13 +607,13 @@ PHP,
     public function test_cli_dry_run_is_read_only_and_formatting_is_idempotent(): void
     {
         file_put_contents('example.php', '<?php return [1,2];');
-        [$exit] = $this->cli(['--dry-run', 'example.php']);
+        [ $exit ] = $this->cli([ '--dry-run', 'example.php' ]);
         $this->assertSame(0, $exit);
         $this->assertSame('<?php return [1,2];', file_get_contents('example.php'));
-        [$exit] = $this->cli(['example.php']);
+        [ $exit ] = $this->cli([ 'example.php' ]);
         $this->assertSame(0, $exit);
         $this->assertSame('<?php return [ 1,2 ];', file_get_contents('example.php'));
-        [$exit, $output] = $this->cli(['example.php']);
+        [ $exit, $output ] = $this->cli([ 'example.php' ]);
         $this->assertSame(0, $exit);
         $this->assertStringContainsString('0 of 1', $output);
     }

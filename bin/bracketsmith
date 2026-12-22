@@ -18,6 +18,10 @@ foreach ( $autoloadPaths as $file )
 
 use BracketSmith\BracketSmith;
 
+const EXIT_SUCCESS = 0;
+const EXIT_ERROR = 1;
+const EXIT_FORMATTING_REQUIRED = 2;
+
 $options = [];
 $files = [];
 $end_options = false;
@@ -31,10 +35,10 @@ foreach ( array_slice( $argv, 1 ) as $argument )
 
     if ( ! $end_options && strncmp( $argument, '-', 1 ) === 0 )
     {
-        if ( ! in_array( $argument, [ '--dry-run', '--verbose', '--help' ], true ) )
+        if ( ! in_array( $argument, [ '--dry-run', '--check', '--verbose', '--help' ], true ) )
         {
             fwrite( STDERR, "BracketSmith: Unknown option: $argument\n" );
-            exit( 1 );
+            exit( EXIT_ERROR );
         }
         $options[ substr( $argument, 2 ) ] = true;
     }
@@ -44,6 +48,12 @@ foreach ( array_slice( $argv, 1 ) as $argument )
     }
 }
 
+if ( isset( $options['check'], $options['dry-run'] ) )
+{
+    fwrite( STDERR, "BracketSmith: --check and --dry-run are mutually exclusive.\n" );
+    exit( EXIT_ERROR );
+}
+
 // Show help
 if ( isset( $options[ "help" ] ) )
 {
@@ -51,12 +61,13 @@ if ( isset( $options[ "help" ] ) )
     echo "Usage: bracketsmith [options] [files...]\n\n";
     echo "Options:\n";
     echo "  --dry-run    Check without modifying files\n";
+    echo "  --check      Check without writing; exit 2 on formatting differences\n";
     echo "  --verbose    Detailed output\n";
     echo "  --help       Show this help\n\n";
     echo "Use -- before file names that start with a dash.\n\n";
     echo "If no files are specified, processes: app/, config/, database/, lang/, routes/\n";
 
-    exit( 0 );
+    exit( EXIT_SUCCESS );
 }
 
 $dry_run = isset( $options[ "dry-run" ] );
@@ -65,10 +76,18 @@ $verbose = isset( $options[ "verbose" ] );
 try
 {
     $smith = new BracketSmith( $dry_run, $verbose );
-    exit( $smith->run( $files ) ? 0 : 1 );
+    if ( isset( $options['check'] ) )
+    {
+        if ( ! $smith->check( $files ) )
+            exit( EXIT_ERROR );
+
+        exit( $smith->getStats()['changed'] > 0 ? EXIT_FORMATTING_REQUIRED : EXIT_SUCCESS );
+    }
+
+    exit( $smith->run( $files ) ? EXIT_SUCCESS : EXIT_ERROR );
 }
 catch ( Throwable $e )
 {
     fwrite( STDERR, "BracketSmith: " . $e->getMessage() . "\n" );
-    exit( 1 );
+    exit( EXIT_ERROR );
 }

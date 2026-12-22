@@ -30,5 +30,21 @@ jobs:
           tools: composer:v2
       - run: composer validate --strict
       - run: composer update --prefer-dist --no-interaction --no-progress --no-plugins
+      - run: php -l bin/bracketsmith
       - run: composer test ${{ matrix.php != '7.4' && '-- --fail-on-deprecation' || '' }}
       - run: composer audit
+
+  style:
+    name: Code Style
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: tokenizer
+          coverage: none
+          tools: composer:v2
+      - run: composer install --prefer-dist --no-progress --no-interaction --no-plugins
+      - name: Check PHP array formatting
+        run: composer format:check
