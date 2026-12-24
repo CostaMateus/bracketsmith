@@ -445,11 +445,11 @@ PHP,
 
     public function test_exclusions_work_with_windows_directory_separators(): void
     {
-        $method = (new \ReflectionClass(BracketSmith::class))->getMethod('shouldSkipFile');
+        $method = (new \ReflectionClass(\BracketSmith\Filesystem\CoreFileFinder::class))->getMethod('excluded');
         if (PHP_VERSION_ID < 80100) {
             $method->setAccessible(true);
         }
-        $this->assertTrue($method->invoke(new BracketSmith(), 'project\\vendor\\dependency\\file.php'));
+        $this->assertTrue($method->invoke(new \BracketSmith\Filesystem\CoreFileFinder(), 'project\\vendor\\dependency\\file.php', [ 'vendor/' ]));
     }
 
     public function test_directory_processing_propagates_file_failures(): void

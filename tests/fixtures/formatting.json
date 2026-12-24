@@ -1,0 +1,86 @@
+{
+    "01_arrays.php": {
+        "input": "<?php\nfunction example(array $data): array{\n    [$a,$b] = $data;\n    $data [ 'new' ] = [1,  [ 2,3 ],[  ] ];\n    $data[] = 'test';\n    return [ 'a' => $a,'b'=>$b,'data'=>$data ];\n}\n",
+        "safe": "<?php\n\nfunction example( array $data ) : array\n{\n    [ $a,$b ] = $data;\n    $data[ 'new' ] = [ 1, [ 2, 3 ], [] ];\n    $data[] = 'test';\n\n    return [ 'a' => $a, 'b' => $b, 'data' => $data ];\n}\n",
+        "legacy": "<?php\n\nfunction example( array $data ) : array\n{\n    [ $a,$b ] = $data;\n    $data[ 'new' ] = [ 1, [ 2, 3 ], [] ];\n    $data[] = 'test';\n\n    return [ 'a' => $a, 'b' => $b, 'data' => $data ];\n}\n",
+        "minimumPhp": 70400
+    },
+    "02_control.php": {
+        "input": "<?php\nfunction control($a){\n if($a){return ($a+1);}else{ return NULL;}\n}\n",
+        "safe": "<?php\n\nfunction control( $a )\n{\n    if ( $a )\n    {\n        return $a + 1;\n    }\n}\n",
+        "legacy": "<?php\n\nfunction control( $a )\n{\n    if ( $a )\n    {\n        return $a + 1;\n    }\n}\n",
+        "minimumPhp": 70400
+    },
+    "03_attributes.php": {
+        "input": "<?php\n#[Example([1, 2], flag: true)]\nclass Sample { #[Example( [ 3,4 ] )] public function f():array { return [1, 2]; } }\n",
+        "safe": "<?php\n\n#[Example( [1, 2], flag: true )]\nclass Sample\n{\n    #[Example( [3, 4] )]\n    public function f() : array\n    {\n        return [ 1, 2 ];\n    }\n}\n",
+        "legacy": "<?php\n\n#[Example( [1, 2], flag: true )]\nclass Sample\n{\n    #[Example( [3, 4] )]\n    public function f() : array\n    {\n        return [ 1, 2 ];\n    }\n}\n",
+        "minimumPhp": 80100
+    },
+    "04_comments.php": {
+        "input": "<?php\n// array [0]\n/** @param integer $i  */\nfunction withComments($i) { return [/* left */ $i, // next\n        2\n]; }\n",
+        "safe": "<?php\n\n// array [0]\n/**\n * @param int $i\n */\nfunction withComments( $i )\n{\n    return [ /* left */ $i, // next\n        2\n    ];\n}\n",
+        "legacy": "<?php\n\n// array [0]\n/**\n * @param int $i\n */\nfunction withComments( $i )\n{\n    return [ /* left */ $i, // next\n        2\n    ];\n}\n",
+        "minimumPhp": 70400
+    },
+    "05_strings.php": {
+        "input": "<?php\nfunction strings($values){\n    return ['[x]', \"[a]\", \"value: {$values['name']}\", `echo [x]`,\n<<<'RAW'\n[a]\nRAW,\n<<<TEXT\n{$values['name']}\nTEXT\n    ];\n}\n",
+        "safe": "<?php\n\nfunction strings( $values )\n{\n    return [ '[x]', \"[a]\", \"value: {$values['name']}\", `echo [x]`,\n        <<<'RAW'\n[a]\nRAW,\n        <<<TEXT\n{$values['name']}\nTEXT\n    ];\n}\n",
+        "legacy": "<?php\n\nfunction strings( $values )\n{\n    return [ '[x]', \"[a]\", \"value: {$values['name']}\", `echo [x]`,\n        <<<'RAW'\n[a]\nRAW,\n        <<<TEXT\n{$values['name']}\nTEXT\n    ];\n}\n",
+        "minimumPhp": 70400
+    },
+    "06_imports.php": {
+        "input": "<?php\nnamespace Demo;\nuse DateTimeImmutable;\nuse ArrayObject;\nuse LogicException;\nfunction imports():ArrayObject{ $unused = new DateTimeImmutable(); return new ArrayObject( [ $unused ] ); }\n",
+        "safe": "<?php\n\nnamespace Demo;\n\nuse ArrayObject;\nuse DateTimeImmutable;\n\nfunction imports() : ArrayObject\n{\n    $unused = new DateTimeImmutable();\n\n    return new ArrayObject( [ $unused ] );\n}\n",
+        "legacy": "<?php\n\nnamespace Demo;\n\nuse ArrayObject;\nuse DateTimeImmutable;\n\nfunction imports() : ArrayObject\n{\n    $unused = new DateTimeImmutable();\n\n    return new ArrayObject( [ $unused ] );\n}\n",
+        "minimumPhp": 70400
+    },
+    "07_risky.php": {
+        "input": "<?php\nfunction risky($a) {  return [$a == 1, strlen(\"ação\"), is_null($a), sprintf(\"no value\")]; }\n",
+        "safe": "<?php\n\nfunction risky( $a )\n{\n    return [ $a == 1, strlen( \"ação\" ), is_null( $a ), sprintf( \"no value\" ) ];\n}\n",
+        "legacy": "<?php\n\nfunction risky( $a )\n{\n    return [ $a === 1, mb_strlen( \"ação\" ), $a === null, \"no value\" ];\n}\n",
+        "minimumPhp": 70400
+    },
+    "08_multiline.php": {
+        "input": "<?php\n$data = [\n 'example' => [\n        'values'=>[1,2],\n    ],\n  'empty' => [\n  ],\n];\n",
+        "safe": "<?php\n\n$data = [\n    'example' => [\n        'values' => [ 1, 2 ],\n    ],\n    'empty' => [\n    ],\n];\n",
+        "legacy": "<?php\n\n$data = [\n    'example' => [\n        'values' => [ 1, 2 ],\n    ],\n    'empty' => [\n    ],\n];\n",
+        "minimumPhp": 70400
+    },
+    "09_doc.php": {
+        "input": "<?php\nnamespace Demo;\n/**\n*  @return array\n*  @param int $x\n*/\nfunction f( int $x ):array { return array($x); }\n",
+        "safe": "<?php\n\nnamespace Demo;\n\n/**\n * @param int $x\n *\n * @return array\n */\nfunction f( int $x ) : array\n{\n    return [ $x ];\n}\n",
+        "legacy": "<?php\n\nnamespace Demo;\n\n/**\n * @param int $x\n *\n * @return array\n */\nfunction f( int $x ) : array\n{\n    return [ $x ];\n}\n",
+        "minimumPhp": 70400
+    },
+    "10_modern.php": {
+        "input": "<?php\nenum Greeting: string { case Hello = 'hello'; }\nreadonly class Modern {\n    public function __construct(public string $name) {}\n    public function get():array{ return match($this->name){'a'=>[1],default=>[]};}\n}\n",
+        "safe": "<?php\n\nenum Greeting : string\n{\n    case Hello = 'hello';\n}\nreadonly class Modern\n{\n    public function __construct( public string $name ) {}\n\n    public function get() : array\n    {\n        return match ( $this->name )\n        {\n            'a' => [ 1 ],default => []\n        };\n    }\n}\n",
+        "legacy": "<?php\n\nenum Greeting : string\n{\n    case Hello = 'hello';\n}\nreadonly class Modern\n{\n    public function __construct( public string $name ) {}\n\n    public function get() : array\n    {\n        return match ( $this->name )\n        {\n            'a' => [ 1 ],default => []\n        };\n    }\n}\n",
+        "minimumPhp": 80200
+    },
+    "11_closure.php": {
+        "input": "<?php\nfunction closures(array $items) {\n    return array_map(function ($value){return [ $value ];}, $items);\n}\n",
+        "safe": "<?php\n\nfunction closures( array $items )\n{\n    return array_map( function ( $value )\n    {return [ $value ]; }, $items );\n}\n",
+        "legacy": "<?php\n\nfunction closures( array $items )\n{\n    return array_map( static function ( $value )\n    {return [ $value ]; }, $items );\n}\n",
+        "minimumPhp": 70400
+    },
+    "12_inline.php": {
+        "input": "<html><?php $foo = [1,2]; echo $foo[0]; ?></html>\n",
+        "safe": "<html><?php $foo = [ 1, 2 ];\necho $foo[ 0 ]; ?></html>\n",
+        "legacy": "<html><?php $foo = [ 1, 2 ];\necho $foo[ 0 ]; ?></html>\n",
+        "minimumPhp": 70400
+    },
+    "13_crlf.php": {
+        "input": "<?php\r\n$names = [\"ação\",\"olá\"];\r\n",
+        "safe": "<?php\n\n$names = [ \"ação\", \"olá\" ];\n",
+        "legacy": "<?php\n\n$names = [ \"ação\", \"olá\" ];\n",
+        "minimumPhp": 70400
+    },
+    "14_empty.php": {
+        "input": "<?php\n\nfunction noop() : array\n{\n    return [];\n}\n",
+        "safe": "<?php\n\nfunction noop() : array\n{\n    return [];\n}\n",
+        "legacy": "<?php\n\nfunction noop() : array\n{\n    return [];\n}\n",
+        "minimumPhp": 70400
+    }
+}

@@ -3,6 +3,7 @@
 
 // Autoloader paths (tries multiple locations)
 $autoloadPaths = [
+    $GLOBALS['_composer_autoload_path'] ?? '', // Composer proxy, including path repositories
     __DIR__ . '/../../../autoload.php', // Installed as dependency
     __DIR__ . '/../vendor/autoload.php', // Standalone
 ];
@@ -17,12 +18,15 @@ foreach ( $autoloadPaths as $file )
 }
 
 use BracketSmith\BracketSmith;
+use BracketSmith\Configuration\Configuration;
+use BracketSmith\Formatter\PhpCsFixerFormatter;
 
 const EXIT_SUCCESS = 0;
 const EXIT_ERROR = 1;
 const EXIT_FORMATTING_REQUIRED = 2;
 
 $options = [];
+$overrides = [];
 $files = [];
 $end_options = false;
 foreach ( array_slice( $argv, 1 ) as $argument )
@@ -35,7 +39,18 @@ foreach ( array_slice( $argv, 1 ) as $argument )
 
     if ( ! $end_options && strncmp( $argument, '-', 1 ) === 0 )
     {
-        if ( ! in_array( $argument, [ '--dry-run', '--check', '--verbose', '--help' ], true ) )
+        $pair = explode( '=', $argument, 2 );
+        $name = $pair[0];
+        if ( count( $pair ) === 2 && in_array( $name, [ '--preset', '--target-php' ], true ) ) {
+            $key = $name === '--preset' ? 'preset' : 'targetPhp';
+            if ( isset( $overrides[$key] ) && $overrides[$key] !== $pair[1] ) {
+                fwrite( STDERR, "BracketSmith: Conflicting option: $name\n" );
+                exit( EXIT_ERROR );
+            }
+            $overrides[$key] = $pair[1];
+            continue;
+        }
+        if ( ! in_array( $argument, [ '--dry-run', '--check', '--verbose', '--help', '--version', '--core', '--full', '--allow-risky', '--no-risky' ], true ) )
         {
             fwrite( STDERR, "BracketSmith: Unknown option: $argument\n" );
             exit( EXIT_ERROR );
@@ -54,15 +69,41 @@ if ( isset( $options['check'], $options['dry-run'] ) )
     exit( EXIT_ERROR );
 }
 
+foreach ( [ [ 'core', 'full' ], [ 'allow-risky', 'no-risky' ], [ 'help', 'version' ] ] as $pair ) {
+    if ( isset( $options[$pair[0]], $options[$pair[1]] ) ) {
+        fwrite( STDERR, "BracketSmith: Conflicting options: --{$pair[0]} and --{$pair[1]}.\n" );
+        exit( EXIT_ERROR );
+    }
+}
+if ( isset( $options['core'] ) || isset( $options['full'] ) )
+    $overrides['mode'] = isset( $options['full'] ) ? 'full' : 'core';
+if ( isset( $options['allow-risky'] ) || isset( $options['no-risky'] ) )
+    $overrides['allowRisky'] = isset( $options['allow-risky'] );
+
+if ( isset( $options['version'] ) ) {
+    $version = class_exists( \Composer\InstalledVersions::class ) && \Composer\InstalledVersions::isInstalled( 'costamateus/bracketsmith' )
+        ? \Composer\InstalledVersions::getPrettyVersion( 'costamateus/bracketsmith' ) : 'development';
+    echo "BracketSmith " . $version . "\n";
+    echo "PHP " . PHP_VERSION . "\n";
+    echo "PHP-CS-Fixer shim: " . PhpCsFixerFormatter::availability() . "\n";
+    exit( EXIT_SUCCESS );
+}
+
 // Show help
 if ( isset( $options[ "help" ] ) )
 {
-    echo "BracketSmith - Array Spacing Formatter\n\n";
+    echo "BracketSmith - PHP Code Formatter\n\n";
     echo "Usage: bracketsmith [options] [files...]\n\n";
     echo "Options:\n";
     echo "  --dry-run    Check without modifying files\n";
     echo "  --check      Check without writing; exit 2 on formatting differences\n";
     echo "  --verbose    Detailed output\n";
+    echo "  --core       Native bracket formatting only\n";
+    echo "  --full       PHP-CS-Fixer followed by native formatting\n";
+    echo "  --preset=bracketsmith|bracketsmith-legacy\n";
+    echo "  --allow-risky / --no-risky\n";
+    echo "  --target-php=major.minor\n";
+    echo "  --version    Show version and optional engine availability\n";
     echo "  --help       Show this help\n\n";
     echo "Use -- before file names that start with a dash.\n\n";
     echo "If no files are specified, processes: app/, config/, database/, lang/, routes/\n";
@@ -75,7 +116,7 @@ $verbose = isset( $options[ "verbose" ] );
 
 try
 {
-    $smith = new BracketSmith( $dry_run, $verbose );
+    $smith = Configuration::withOverrides( $overrides, static fn() => new BracketSmith( $dry_run, $verbose ) );
     if ( isset( $options['check'] ) )
     {
         if ( ! $smith->check( $files ) )

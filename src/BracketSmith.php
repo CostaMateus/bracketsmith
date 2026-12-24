@@ -5,8 +5,10 @@ namespace BracketSmith;
 use Exception;
 use RuntimeException;
 use InvalidArgumentException;
-use RecursiveIteratorIterator;
-use RecursiveDirectoryIterator;
+use BracketSmith\Filesystem\CoreFileFinder;
+use BracketSmith\Reporting\ConsoleReporter;
+use BracketSmith\Pipeline\FullPipeline;
+use BracketSmith\Filesystem\FullFileFinder;
 
 class BracketSmith
 {
@@ -71,50 +73,15 @@ class BracketSmith
         $this->loadConfig();
     }
 
-    /**
-     * Load configuration from bracketsmith.json file in project root
-     *
-     * @return void
-     */
+    private array $format;
+
     private function loadConfig() : void
     {
-        $config_file = getcwd() . DIRECTORY_SEPARATOR . 'bracketsmith.json';
-
-        if ( ! file_exists( $config_file ) )
-            return; // Use defaults
-
-        $json = @file_get_contents( $config_file );
-
-        if ( $json === false )
-            throw new InvalidArgumentException( "Cannot read bracketsmith.json." );
-
-        $config = json_decode( $json, false, 512, JSON_THROW_ON_ERROR );
-
-        if ( ! $config instanceof \stdClass )
-            throw new InvalidArgumentException( "bracketsmith.json must contain an object." );
-
-        $config = (array) $config;
-
-        $unknown = array_diff( array_keys( $config ), [ 'include', 'exclude' ] );
-        if ( $unknown !== [] )
-            throw new InvalidArgumentException( "Unknown configuration keys: " . implode( ', ', $unknown ) );
-
-        foreach ( [ 'include', 'exclude' ] as $key )
-        {
-            if ( ! array_key_exists( $key, $config ) )
-                continue;
-
-            if ( ! is_array( $config[ $key ] ) )
-                throw new InvalidArgumentException( "$key must be a list of paths." );
-
-            foreach ( $config[ $key ] as $path )
-                if ( ! is_string( $path ) || trim( $path ) === '' )
-                    throw new InvalidArgumentException( "$key paths must be non-empty strings." );
-
-            $this->{$key} = $config[ $key ];
-            if ( $key === 'include' )
-                $this->custom_include = true;
-        }
+        $config = \BracketSmith\Configuration\Configuration::load();
+        $this->include = $config[ 'include' ];
+        $this->exclude = $config[ 'exclude' ];
+        $this->custom_include = $config[ 'customInclude' ];
+        $this->format = $config[ 'format' ];
     }
 
     /**
@@ -126,32 +93,40 @@ class BracketSmith
      */
     public function run( array $files_from_cli = [] ) : bool
     {
-        $this->log( $this->checking ? "Checking PHP array formatting..." : "🔧 Processing array spacing..." );
+        $this->processed_count = 0;
+        $this->changed_count = 0;
+        $full = $this->format[ 'mode' ] === 'full';
+        $this->log( $this->checking ? ( $full ? "Checking PHP formatting..." : "Checking PHP array formatting..." ) : ( $full ? "Processing PHP formatting..." : "🔧 Processing array spacing..." ) );
 
-        $success = true;
-
-        // If files were passed via CLI, only process them
-        if ( ! empty( $files_from_cli ) )
-        {
-            foreach ( $files_from_cli as $file )
-                if ( ! $this->processFile( $file ) )
-                    $success = false;
-        }
+        if ( $full )
+            $success = $this->processFull( $files_from_cli ?: $this->include, $files_from_cli === [] && ! $this->custom_include );
         else
         {
-            foreach ( $this->include as $directory )
+            $success = true;
+
+            // If files were passed via CLI, only process them
+            if ( ! empty( $files_from_cli ) )
             {
-                if ( ! $this->custom_include && ! file_exists( $directory ) )
-                {
-                    $this->log( "⚠️ Directory not found: " . $directory );
-                    continue;
-                }
-
-                if ( ! $this->processFile( $directory ) )
-                    $success = false;
+                foreach ( $files_from_cli as $file )
+                    if ( ! $this->processFile( $file ) )
+                        $success = false;
             }
-        }
+            else
+            {
+                foreach ( $this->include as $directory )
+                {
+                    if ( ! $this->custom_include && ! file_exists( $directory ) )
+                    {
+                        $this->log( "⚠️ Directory not found: " . $directory );
+                        continue;
+                    }
 
+                    if ( ! $this->processFile( $directory ) )
+                        $success = false;
+                }
+            }
+
+        }
         if ( $this->checking )
         {
             $this->log( sprintf( "%d files checked.", $this->processed_count ) );
@@ -187,6 +162,15 @@ class BracketSmith
      */
     public function processDirectory( string $dir_path ) : bool
     {
+        if ( $this->format[ 'mode' ] === 'full' )
+        {
+            if ( ! is_dir( $dir_path ) )
+            {
+                $this->reportError( 'Directory not found: ' . $dir_path );
+                return false;
+            }
+            return $this->processFull( [ $dir_path ] );
+        }
         if ( ! is_dir( $dir_path ) )
         {
             $this->reportError( "⚠️ Directory not found: " . $dir_path );
@@ -196,31 +180,9 @@ class BracketSmith
 
         try
         {
-            $iterator = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator(
-                    $dir_path,
-                    RecursiveDirectoryIterator::SKIP_DOTS
-                )
-            );
-
-            $success = true;
-
-            foreach ( $iterator as $file )
-            {
-                if ( $file->isFile() && $file->getExtension() === "php" )
-                {
-                    $file_path = $file->getPathname();
-
-                    // Skips files in specific directories
-                    if ( $this->shouldSkipFile( $file_path ) )
-                        continue;
-
-                    if ( ! $this->processFile( $file_path ) )
-                        $success = false;
-                }
-            }
-
-            return $success;
+            return ( new CoreFileFinder() )->traverse( $dir_path, $this->exclude, function ( string $file ) {
+                return $this->processFile( $file );
+            } );
         }
         catch ( Exception $e )
         {
@@ -239,6 +201,8 @@ class BracketSmith
      */
     public function processFile( string $path ) : bool
     {
+        if ( $this->format[ 'mode' ] === 'full' )
+            return $this->processFull( [ $path ] );
         if ( ! file_exists( $path ) )
         {
             $this->reportError( "❌ Path not found: " . $path );
@@ -264,46 +228,14 @@ class BracketSmith
             if ( $content === false )
                 throw new RuntimeException( "Cannot read file: " . $path );
 
-            $new_content = $this->addSpacesToArrays( $content );
+            $new_content = ( new \BracketSmith\Formatter\BracketFormatter() )->format( $content );
 
             if ( $content !== $new_content )
             {
                 token_get_all( $new_content, TOKEN_PARSE );
                 if ( ! $this->dry_run && ! $this->checking )
                 {
-                    clearstatcache( true, $target );
-                    $metadata = @stat( $target );
-                    if ( $metadata === false || ! is_writable( $target ) )
-                        throw new RuntimeException( "Cannot replace file: " . $path );
-                    if ( $metadata[ 'nlink' ] > 1 )
-                        throw new RuntimeException( "Refusing to replace a file with multiple hard links: " . $path );
-
-                    $temporary = null;
-                    try
-                    {
-                        $temporary = @tempnam( dirname( $target ), 'bsm' );
-                        if ( $temporary === false || realpath( dirname( $temporary ) ) !== dirname( $target ) )
-                            throw new RuntimeException( "Cannot create a temporary file beside: " . $path );
-                        if ( @file_put_contents( $temporary, $new_content ) !== strlen( $new_content ) )
-                            throw new RuntimeException( "Cannot write complete temporary file for: " . $path );
-                        if ( fileowner( $temporary ) !== $metadata[ 'uid' ] && ! @chown( $temporary, $metadata[ 'uid' ] ) )
-                            throw new RuntimeException( "Cannot preserve file owner: " . $path );
-                        if ( filegroup( $temporary ) !== $metadata[ 'gid' ] && ! @chgrp( $temporary, $metadata[ 'gid' ] ) )
-                            throw new RuntimeException( "Cannot preserve file group: " . $path );
-                        if ( ! @chmod( $temporary, $metadata[ 'mode' ] & 07777 ) )
-                            throw new RuntimeException( "Cannot preserve file permissions: " . $path );
-
-                        // ponytail: this detects prior edits, not simultaneous writers; coordinate writers with a shared lock if needed.
-                        if ( @file_get_contents( $target ) !== $content )
-                            throw new RuntimeException( "File changed during processing: " . $path );
-                        if ( ! @rename( $temporary, $target ) )
-                            throw new RuntimeException( "Cannot replace original file: " . $path );
-                    }
-                    finally
-                    {
-                        if ( is_string( $temporary ) && file_exists( $temporary ) )
-                            @unlink( $temporary );
-                    }
+                    ( new AtomicFileWriter() )->replace( $target, $path, $content, $new_content );
 
                     $this->verboseLog( "✅ Processed: " . $path );
                 }
@@ -327,6 +259,50 @@ class BracketSmith
         {
             $this->reportError( sprintf( "❌ Error processing file %s: ", $path ) . $e->getMessage() );
 
+            return false;
+        }
+    }
+
+    private function processFull( array $paths, bool $optional = false ) : bool
+    {
+        try
+        {
+            $plan = ( new FullPipeline() )->prepare( $paths, $optional, $this->exclude, $this->format, function ( int $count ) {
+                $this->processed_count += $count;
+            } );
+            $writer = new AtomicFileWriter();
+            $finder = new FullFileFinder( getcwd(), $this->exclude );
+            // Validate every snapshot before the first replacement.
+            foreach ( $plan as $file )
+            {
+                $finder->select( [ $file[ 'path' ] ] );
+                $writer->verify( $file[ 'path' ], $file[ 'relative' ], $file[ 'original' ], $file[ 'stat' ] );
+            }
+            foreach ( $plan as $file )
+            {
+                $path = $file[ 'relative' ];
+                if ( $file[ 'original' ] === $file[ 'output' ] )
+                {
+                    $this->verboseLog( "No changes needed: " . $path );
+                    continue;
+                }
+                if ( ! $this->dry_run && ! $this->checking )
+                {
+                    $finder->select( [ $file[ 'path' ] ] );
+                    $writer->replace( $file[ 'path' ], $path, $file[ 'original' ], $file[ 'output' ], $file[ 'stat' ] );
+                    $this->verboseLog( "Processed: " . $path );
+                }
+                elseif ( $this->checking )
+                    $this->log( "Would reformat: " . $path );
+                else
+                    $this->verboseLog( "Would be processed: " . $path );
+                $this->changed_count++;
+            }
+            return true;
+        }
+        catch ( \Throwable $error )
+        {
+            fwrite( STDERR, 'BracketSmith: ' . $error->getMessage() . "\n" );
             return false;
         }
     }
@@ -365,131 +341,6 @@ class BracketSmith
         ];
     }
 
-    private function addSpacesToArrays( string $content ) : string
-    {
-        $tokens = token_get_all( $content );
-        $result = "";
-        $contexts = [];
-        $attribute_depth = 0;
-        $attribute_token = defined( 'T_ATTRIBUTE' ) ? T_ATTRIBUTE : null;
-
-        foreach ( $tokens as $index => $token )
-        {
-            if ( $contexts === [] && is_array( $token ) && $token[ 0 ] === $attribute_token )
-            {
-                $attribute_depth++;
-                $result .= $token[ 1 ];
-                continue;
-            }
-
-            if ( $attribute_depth > 0 )
-            {
-                $result .= is_array( $token ) ? $token[ 1 ] : $token;
-                if ( $token === '[' )
-                    $attribute_depth++;
-                elseif ( $token === ']' )
-                    $attribute_depth--;
-                continue;
-            }
-
-            if ( is_array( $token ) )
-            {
-                if ( $contexts === [] && $token[ 0 ] === T_WHITESPACE
-                    && ( $tokens[ $index - 1 ] ?? null ) === '['
-                    && strpbrk( $token[ 1 ], "\r\n" ) === false )
-                    continue;
-
-                $result .= $token[ 1 ];
-
-                if ( $token[ 0 ] === T_START_HEREDOC )
-                    $contexts[] = T_END_HEREDOC;
-                elseif ( $token[ 0 ] === T_END_HEREDOC )
-                    array_pop( $contexts );
-                elseif ( $token[ 0 ] === T_CURLY_OPEN || $token[ 0 ] === T_DOLLAR_OPEN_CURLY_BRACES )
-                    $contexts[] = '}';
-
-                continue;
-            }
-
-            if ( $token === '"' || $token === '`' )
-            {
-                if ( end( $contexts ) === $token )
-                    array_pop( $contexts );
-                else
-                    $contexts[] = $token;
-
-                $result .= $token;
-                continue;
-            }
-
-            if ( $contexts !== [] )
-            {
-                if ( $token === '{' )
-                    $contexts[] = '}';
-                elseif ( $token === '}' && end( $contexts ) === '}' )
-                    array_pop( $contexts );
-
-                $result .= $token;
-                continue;
-            }
-
-            if ( $token === "[" )
-            {
-                $result .= "[";
-                $next_token = $tokens[ $index + 1 ] ?? null;
-                $next_text = is_array( $next_token ) ? $next_token[ 1 ] : $next_token;
-
-                if ( is_array( $next_token ) && $next_token[ 0 ] === T_WHITESPACE
-                    && strpbrk( $next_text, "\r\n" ) === false )
-                {
-                    $next_token = $tokens[ $index + 2 ] ?? null;
-                    $next_text = is_array( $next_token ) ? $next_token[ 1 ] : $next_token;
-                }
-
-                if ( $next_text !== "]" && $next_text !== null && ! preg_match( '/^[ \r\n\t\f\v]/', $next_text ) )
-                    $result .= " ";
-
-                continue;
-            }
-
-            if ( $token === "]" )
-            {
-                $previous = $tokens[ $index - 1 ] ?? null;
-                if ( ! is_array( $previous ) || $previous[ 0 ] !== T_WHITESPACE
-                    || strpbrk( $previous[ 1 ], "\r\n" ) === false )
-                    $result = rtrim( $result, " \t\f\v" );
-
-                if ( $result !== "" && substr( $result, -1 ) !== "[" && ! preg_match( '/[ \r\n\t\f\v]\z/', $result ) )
-                    $result .= " ";
-
-                $result .= "]";
-                continue;
-            }
-
-            $result .= $token;
-        }
-
-        return $result;
-    }
-
-    /**
-     * Checks if a file should be skipped
-     *
-     * @param string $file_path
-     *
-     * @return bool
-     */
-    private function shouldSkipFile( string $file_path ) : bool
-    {
-        $file_path = str_replace( '\\', '/', $file_path );
-
-        foreach ( $this->exclude as $exclude_pattern )
-            if ( strpos( $file_path, str_replace( '\\', '/', $exclude_pattern ) ) !== false )
-                return true;
-
-        return false;
-    }
-
     /**
      * Get execution summary
      *
@@ -497,18 +348,12 @@ class BracketSmith
      */
     private function getSummary() : string
     {
-        if ( $this->dry_run )
-            return sprintf( "🔍 Verification completed: %d of %d files would require changes.", $this->changed_count, $this->processed_count );
-
-        return sprintf( "✅ Processing completed: %d of %d files were changed.", $this->changed_count, $this->processed_count );
+        return ConsoleReporter::summary( $this->dry_run, $this->changed_count, $this->processed_count );
     }
 
     private function reportError( string $message ) : void
     {
-        if ( $this->checking )
-            fwrite( STDERR, $message . "\n" );
-        else
-            $this->log( $message );
+        ConsoleReporter::error( $message, $this->checking );
     }
 
     /**
@@ -520,7 +365,7 @@ class BracketSmith
      */
     private function log( string $message ) : void
     {
-        echo $message . "\n";
+        ConsoleReporter::log( $message );
     }
 
     /**
@@ -533,6 +378,6 @@ class BracketSmith
     private function verboseLog( string $message ) : void
     {
         if ( $this->verbose )
-            echo $message . "\n";
+            ConsoleReporter::log( $message );
     }
 }

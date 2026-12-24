@@ -1,0 +1,57 @@
+<?php
+
+namespace BracketSmith\Pipeline;
+
+use RuntimeException;
+
+/** @internal */
+final class Process
+{
+    public static function run( array $arguments, string $directory, int $timeout = 120 ) : string
+    {
+        if ( ! function_exists( 'proc_open' ) )
+            throw new RuntimeException( 'Full mode requires proc_open.' );
+        $stdout = tmpfile();
+        $stderr = tmpfile();
+        if ( $stdout === false || $stderr === false ) {
+            if ( is_resource( $stdout ) ) fclose( $stdout );
+            if ( is_resource( $stderr ) ) fclose( $stderr );
+            throw new RuntimeException( 'Cannot create process output streams.' );
+        }
+        $process = null;
+        try {
+            $process = @proc_open( $arguments, [ 0 => [ 'pipe', 'r' ], 1 => $stdout, 2 => $stderr ], $pipes, $directory, null, [ 'bypass_shell' => true ] );
+            if ( ! is_resource( $process ) )
+                throw new RuntimeException( 'Cannot start external PHP process.' );
+            fclose( $pipes[ 0 ] );
+            $start = microtime( true );
+            do {
+                $status = proc_get_status( $process );
+                if ( ! $status[ 'running' ] )
+                    break;
+                if ( microtime( true ) - $start >= $timeout ) {
+                    proc_terminate( $process, 9 );
+                    throw new RuntimeException( 'External PHP process timed out.' );
+                }
+                usleep( 10000 );
+            } while ( true );
+            $closed = proc_close( $process );
+            $process = null;
+            $exit = $status[ 'exitcode' ] >= 0 ? $status[ 'exitcode' ] : $closed;
+            rewind( $stdout );
+            rewind( $stderr );
+            $output = stream_get_contents( $stdout );
+            $error = stream_get_contents( $stderr );
+            if ( $exit !== 0 )
+                throw new RuntimeException( 'External PHP process failed (' . $exit . '): ' . trim( $error . "\n" . $output ) );
+            return $output;
+        } finally {
+            if ( is_resource( $process ) ) {
+                proc_terminate( $process, 9 );
+                proc_close( $process );
+            }
+            fclose( $stdout );
+            fclose( $stderr );
+        }
+    }
+}

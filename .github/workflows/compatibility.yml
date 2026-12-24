@@ -48,3 +48,99 @@ jobs:
       - run: composer install --prefer-dist --no-progress --no-interaction --no-plugins
       - name: Check PHP array formatting
         run: composer format:check
+
+  core-consumers:
+    name: Core consumers / PHP ${{ matrix.php }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        php: ['7.4', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: tokenizer, json
+          coverage: none
+          tools: composer:v2
+      - name: Local and global Composer installations
+        shell: pwsh
+        run: |
+          $local = Join-Path $env:RUNNER_TEMP 'bs-local-core'
+          php tests/integration/prepare.php $local core
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          composer "--working-dir=$local" update --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          php tests/integration/verify.php (Join-Path $local 'vendor/bin/bracketsmith') core
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:COMPOSER_HOME = Join-Path $env:RUNNER_TEMP 'bs-global-core'
+          php tests/integration/prepare.php $env:COMPOSER_HOME core
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          composer global update --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          php tests/integration/verify.php (Join-Path $env:COMPOSER_HOME 'vendor/bin/bracketsmith') core
+          exit $LASTEXITCODE
+
+  full-consumers:
+    name: Full consumers / PHP ${{ matrix.php }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.php == '8.6' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        php: ['7.4', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, mbstring, tokenizer, xml, xmlwriter
+          coverage: none
+          tools: composer:v2
+      - name: Local and global Composer installations
+        shell: pwsh
+        run: |
+          $local = Join-Path $env:RUNNER_TEMP 'bs-local-full'
+          php tests/integration/prepare.php $local full
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          composer "--working-dir=$local" update --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          composer "--working-dir=$local" audit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          php tests/integration/verify.php (Join-Path $local 'vendor/bin/bracketsmith') full
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:COMPOSER_HOME = Join-Path $env:RUNNER_TEMP 'bs-global-full'
+          php tests/integration/prepare.php $env:COMPOSER_HOME full
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          composer global update --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          php tests/integration/verify.php (Join-Path $env:COMPOSER_HOME 'vendor/bin/bracketsmith') full
+          exit $LASTEXITCODE
+
+  laravel-resolution:
+    name: Laravel ${{ matrix.laravel }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - laravel: '12'
+            php: '8.2'
+          - laravel: '13'
+            php: '8.4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, mbstring, tokenizer, xml, xmlwriter, curl
+          coverage: none
+          tools: composer:v2
+      - name: Resolve complete installation
+        shell: bash
+        run: |
+          php tests/integration/prepare.php "$RUNNER_TEMP/bs-laravel" full "^${{ matrix.laravel }}.0"
+          composer --working-dir="$RUNNER_TEMP/bs-laravel" update --dry-run --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts

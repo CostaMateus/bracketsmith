@@ -12,5 +12,11 @@
         "bootstrap/cache/",
         "node_modules/",
         ".git/"
-    ]
+    ],
+    "format": {
+        "mode": "core",
+        "preset": "bracketsmith",
+        "allowRisky": false,
+        "rules": {}
+    }
 }
