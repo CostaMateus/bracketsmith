@@ -3,6 +3,7 @@
 
 // Autoloader paths (tries multiple locations)
 $autoloadPaths = [
+    $GLOBALS['_composer_autoload_path'] ?? '', // Composer proxy, including path repositories
     __DIR__ . '/../../../autoload.php', // Installed as dependency
     __DIR__ . '/../vendor/autoload.php', // Standalone
 ];

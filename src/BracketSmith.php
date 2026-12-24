@@ -5,8 +5,8 @@ namespace BracketSmith;
 use Exception;
 use RuntimeException;
 use InvalidArgumentException;
-use RecursiveIteratorIterator;
-use RecursiveDirectoryIterator;
+use BracketSmith\Filesystem\CoreFileFinder;
+use BracketSmith\Reporting\ConsoleReporter;
 use BracketSmith\Pipeline\FullPipeline;
 use BracketSmith\Filesystem\FullFileFinder;
 
@@ -180,31 +180,9 @@ class BracketSmith
 
         try
         {
-            $iterator = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator(
-                    $dir_path,
-                    RecursiveDirectoryIterator::SKIP_DOTS
-                )
-            );
-
-            $success = true;
-
-            foreach ( $iterator as $file )
-            {
-                if ( $file->isFile() && $file->getExtension() === "php" )
-                {
-                    $file_path = $file->getPathname();
-
-                    // Skips files in specific directories
-                    if ( $this->shouldSkipFile( $file_path ) )
-                        continue;
-
-                    if ( ! $this->processFile( $file_path ) )
-                        $success = false;
-                }
-            }
-
-            return $success;
+            return ( new CoreFileFinder() )->traverse( $dir_path, $this->exclude, function ( string $file ) {
+                return $this->processFile( $file );
+            } );
         }
         catch ( Exception $e )
         {
@@ -364,42 +342,18 @@ class BracketSmith
     }
 
     /**
-     * Checks if a file should be skipped
-     *
-     * @param string $file_path
-     *
-     * @return bool
-     */
-    private function shouldSkipFile( string $file_path ) : bool
-    {
-        $file_path = str_replace( '\\', '/', $file_path );
-
-        foreach ( $this->exclude as $exclude_pattern )
-            if ( strpos( $file_path, str_replace( '\\', '/', $exclude_pattern ) ) !== false )
-                return true;
-
-        return false;
-    }
-
-    /**
      * Get execution summary
      *
      * @return string
      */
     private function getSummary() : string
     {
-        if ( $this->dry_run )
-            return sprintf( "🔍 Verification completed: %d of %d files would require changes.", $this->changed_count, $this->processed_count );
-
-        return sprintf( "✅ Processing completed: %d of %d files were changed.", $this->changed_count, $this->processed_count );
+        return ConsoleReporter::summary( $this->dry_run, $this->changed_count, $this->processed_count );
     }
 
     private function reportError( string $message ) : void
     {
-        if ( $this->checking )
-            fwrite( STDERR, $message . "\n" );
-        else
-            $this->log( $message );
+        ConsoleReporter::error( $message, $this->checking );
     }
 
     /**
@@ -411,7 +365,7 @@ class BracketSmith
      */
     private function log( string $message ) : void
     {
-        echo $message . "\n";
+        ConsoleReporter::log( $message );
     }
 
     /**
@@ -424,6 +378,6 @@ class BracketSmith
     private function verboseLog( string $message ) : void
     {
         if ( $this->verbose )
-            echo $message . "\n";
+            ConsoleReporter::log( $message );
     }
 }

@@ -58,7 +58,8 @@ final class PhpCsFixerFormatter
         $this->write( $directory . '/rules.json', $rulesJson );
         $this->write( $directory . '/composer.json', json_encode( [ 'name' => 'bracketsmith/isolated-format', 'require' => [ 'php' => '>=' . ( $target ?? '7.4' ) ] ], JSON_THROW_ON_ERROR ) );
         $config = '<?php return (new PhpCsFixer\\Config())->setRules(json_decode(file_get_contents(__DIR__ . "/rules.json"), true, 512, JSON_THROW_ON_ERROR))'
-            . '->setRiskyAllowed(' . ( $risk ? 'true' : 'false' ) . ')->setUsingCache(false);';
+            . '->setRiskyAllowed(' . ( $risk ? 'true' : 'false' ) . ')->setUsingCache(false)'
+            . '->setFinder(PhpCsFixer\\Finder::create()->in(__DIR__ . "/files")->ignoreDotFiles(false)->ignoreVCS(false));';
         $this->write( $directory . '/fixer.php', $config );
         $version = Process::run( [ PHP_BINARY, '-d', 'auto_prepend_file=', $this->binary, '--version' ], $directory );
         if ( ! preg_match( '/PHP CS Fixer ' . preg_quote( self::VERSION, '/' ) . '(?:\s|$)/', $version ) )
@@ -69,7 +70,7 @@ final class PhpCsFixerFormatter
     {
         // Use one isolated directory, not an unbounded Windows command line.
         Process::run( [ PHP_BINARY, '-d', 'auto_prepend_file=', $this->binary, 'fix', '--config=' . $directory . '/fixer.php',
-            '--using-cache=no', '--sequential', '--format=json', '--show-progress=none', '--no-interaction', '--allow-unsupported-php-version=no', '--', $directory . '/files' ], $directory );
+            '--using-cache=no', '--sequential', '--format=json', '--show-progress=none', '--no-interaction', '--allow-unsupported-php-version=no' ], $directory );
     }
 
     private function write( string $path, string $data ) : void

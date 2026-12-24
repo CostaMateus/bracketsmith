@@ -72,7 +72,7 @@ final class FullFileFinder
         $directory = is_dir( $path );
         if ( $canonical === null || $relative === null || $this->hasLink( $path, $canonical )
             || $this->protected( $relative, $directory )
-            || ( ! $directory && ( ! is_file( $path ) || ! preg_match( '/\.php$/iD', $path ) || preg_match( '/\.blade\.php$/iD', $path ) ) ) ) {
+            || ( ! $directory && ( ! is_file( $path ) || ! preg_match( '/\.php$/D', $path ) || preg_match( '/\.blade\.php$/iD', $path ) ) ) ) {
             if ( $explicit )
                 throw new RuntimeException( 'Invalid, protected or missing full-mode path: ' . $path );
             return;

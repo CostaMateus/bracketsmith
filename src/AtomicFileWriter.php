@@ -11,6 +11,10 @@ final class AtomicFileWriter
     {
         clearstatcache( true, $target );
         $metadata = @stat( $target );
+        $canonical = realpath( $target );
+        $same_path = $canonical !== false && ( DIRECTORY_SEPARATOR === '\\' ? strcasecmp( $canonical, $target ) === 0 : $canonical === $target );
+        if ( $expected !== null && ( ! $same_path || is_link( $target ) ) )
+            throw new RuntimeException( "File identity changed during processing: " . $path );
         if ( $metadata === false || @file_get_contents( $target ) !== $content
             || ( $expected !== null && ( $metadata['dev'] !== $expected['dev'] || $metadata['ino'] !== $expected['ino']
                 || $metadata['nlink'] !== $expected['nlink'] || $metadata['mode'] !== $expected['mode']
@@ -44,7 +48,7 @@ final class AtomicFileWriter
             if ( ! @chmod( $temporary, $metadata[ 'mode' ] & 07777 ) )
                 throw new RuntimeException( "Cannot preserve file permissions: " . $path );
 
-            // ponytail: this detects prior edits, not simultaneous writers; coordinate writers with a shared lock if needed.
+            // Detect observed edits; this is not a cross-process lock.
             $this->verify( $target, $path, $content, $expected ?? $metadata );
             if ( ! @rename( $temporary, $target ) )
                 throw new RuntimeException( "Cannot replace original file: " . $path );
