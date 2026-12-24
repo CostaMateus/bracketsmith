@@ -71,50 +71,15 @@ class BracketSmith
         $this->loadConfig();
     }
 
-    /**
-     * Load configuration from bracketsmith.json file in project root
-     *
-     * @return void
-     */
+    private array $format;
+
     private function loadConfig() : void
     {
-        $config_file = getcwd() . DIRECTORY_SEPARATOR . 'bracketsmith.json';
-
-        if ( ! file_exists( $config_file ) )
-            return; // Use defaults
-
-        $json = @file_get_contents( $config_file );
-
-        if ( $json === false )
-            throw new InvalidArgumentException( "Cannot read bracketsmith.json." );
-
-        $config = json_decode( $json, false, 512, JSON_THROW_ON_ERROR );
-
-        if ( ! $config instanceof \stdClass )
-            throw new InvalidArgumentException( "bracketsmith.json must contain an object." );
-
-        $config = (array) $config;
-
-        $unknown = array_diff( array_keys( $config ), [ 'include', 'exclude' ] );
-        if ( $unknown !== [] )
-            throw new InvalidArgumentException( "Unknown configuration keys: " . implode( ', ', $unknown ) );
-
-        foreach ( [ 'include', 'exclude' ] as $key )
-        {
-            if ( ! array_key_exists( $key, $config ) )
-                continue;
-
-            if ( ! is_array( $config[ $key ] ) )
-                throw new InvalidArgumentException( "$key must be a list of paths." );
-
-            foreach ( $config[ $key ] as $path )
-                if ( ! is_string( $path ) || trim( $path ) === '' )
-                    throw new InvalidArgumentException( "$key paths must be non-empty strings." );
-
-            $this->{$key} = $config[ $key ];
-            if ( $key === 'include' )
-                $this->custom_include = true;
-        }
+        $config = \BracketSmith\Configuration\Configuration::load();
+        $this->include = $config['include'];
+        $this->exclude = $config['exclude'];
+        $this->custom_include = $config['customInclude'];
+        $this->format = $config['format'];
     }
 
     /**

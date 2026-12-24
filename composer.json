@@ -1,13 +1,15 @@
 {
     "name": "costamateus/bracketsmith",
-    "description": "A lightweight PHP tool that polishes array formatting — keeping your brackets neat and consistent.",
+    "description": "An opinionated and extensible PHP code formatter with optional PHP CS Fixer integration.",
     "type": "library",
     "license": "MIT",
-    "authors": [{
-        "name": "Mateus Costa",
-        "email": "mateus@costamateus.com.br",
-        "homepage": "https://github.com/costamateus"
-    }],
+    "authors": [
+        {
+            "name": "Mateus Costa",
+            "email": "mateus@costamateus.com.br",
+            "homepage": "https://github.com/costamateus"
+        }
+    ],
     "require": {
         "php": "^7.4 || ^8.1",
         "ext-json": "*",
@@ -35,5 +37,8 @@
     "prefer-stable": true,
     "require-dev": {
         "phpunit/phpunit": "^9.6 || ^10.5 || ^11.5 || ^12.5 || ^13.2"
+    },
+    "suggest": {
+        "php-cs-fixer/shim": "Install version 3.95.33 for optional full formatting."
     }
 }
