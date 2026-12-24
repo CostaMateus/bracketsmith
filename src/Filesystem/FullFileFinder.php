@@ -14,7 +14,10 @@ final class FullFileFinder
 
     public function __construct( string $root, array $exclude )
     {
-        $this->root = $this->normalize( $root );
+        $canonical = realpath( $root );
+        if ( $canonical === false || ! is_dir( $canonical ) )
+            throw new RuntimeException( 'Cannot resolve the project root.' );
+        $this->root = $this->normalize( $canonical );
         $this->exclude = $exclude;
     }
 

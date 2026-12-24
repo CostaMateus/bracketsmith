@@ -16,7 +16,8 @@ final class FullPipeline
     {
         $rules = Presets::resolve( $format );
         $engine = new PhpCsFixerFormatter();
-        $files = ( new FullFileFinder( getcwd(), $exclude ) )->select( $paths, $optional );
+        $finder = new FullFileFinder( getcwd(), $exclude );
+        $files = $finder->select( $paths, $optional );
         $selected( count( $files ) );
         $directory = sys_get_temp_dir() . '/bracketsmith-full-' . bin2hex( random_bytes( 16 ) );
         if ( ! mkdir( $directory, 0700 ) )
@@ -29,6 +30,7 @@ final class FullPipeline
             $writer = new AtomicFileWriter();
             foreach ( $files as $index => &$file ) {
                 $path = $file[ 'path' ];
+                $finder->select( [ $path ] );
                 $content = @file_get_contents( $path );
                 if ( $content === false )
                     throw new RuntimeException( 'Cannot read file: ' . $path );
