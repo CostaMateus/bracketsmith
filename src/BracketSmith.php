@@ -7,6 +7,8 @@ use RuntimeException;
 use InvalidArgumentException;
 use RecursiveIteratorIterator;
 use RecursiveDirectoryIterator;
+use BracketSmith\Pipeline\FullPipeline;
+use BracketSmith\Filesystem\FullFileFinder;
 
 class BracketSmith
 {
@@ -93,32 +95,38 @@ class BracketSmith
     {
         $this->processed_count = 0;
         $this->changed_count = 0;
-        $this->log( $this->checking ? "Checking PHP array formatting..." : "🔧 Processing array spacing..." );
+        $full = $this->format['mode'] === 'full';
+        $this->log( $this->checking ? ( $full ? "Checking PHP formatting..." : "Checking PHP array formatting..." ) : ( $full ? "Processing PHP formatting..." : "🔧 Processing array spacing..." ) );
 
-        $success = true;
-
-        // If files were passed via CLI, only process them
-        if ( ! empty( $files_from_cli ) )
-        {
-            foreach ( $files_from_cli as $file )
-                if ( ! $this->processFile( $file ) )
-                    $success = false;
-        }
+        if ( $full )
+            $success = $this->processFull( $files_from_cli ?: $this->include, $files_from_cli === [] && ! $this->custom_include );
         else
         {
-            foreach ( $this->include as $directory )
+            $success = true;
+
+            // If files were passed via CLI, only process them
+            if ( ! empty( $files_from_cli ) )
             {
-                if ( ! $this->custom_include && ! file_exists( $directory ) )
-                {
-                    $this->log( "⚠️ Directory not found: " . $directory );
-                    continue;
-                }
-
-                if ( ! $this->processFile( $directory ) )
-                    $success = false;
+                foreach ( $files_from_cli as $file )
+                    if ( ! $this->processFile( $file ) )
+                        $success = false;
             }
-        }
+            else
+            {
+                foreach ( $this->include as $directory )
+                {
+                    if ( ! $this->custom_include && ! file_exists( $directory ) )
+                    {
+                        $this->log( "⚠️ Directory not found: " . $directory );
+                        continue;
+                    }
 
+                    if ( ! $this->processFile( $directory ) )
+                        $success = false;
+                }
+            }
+
+        }
         if ( $this->checking )
         {
             $this->log( sprintf( "%d files checked.", $this->processed_count ) );
@@ -154,6 +162,15 @@ class BracketSmith
      */
     public function processDirectory( string $dir_path ) : bool
     {
+        if ( $this->format['mode'] === 'full' )
+        {
+            if ( ! is_dir( $dir_path ) )
+            {
+                $this->reportError( 'Directory not found: ' . $dir_path );
+                return false;
+            }
+            return $this->processFull( [ $dir_path ] );
+        }
         if ( ! is_dir( $dir_path ) )
         {
             $this->reportError( "⚠️ Directory not found: " . $dir_path );
@@ -206,6 +223,8 @@ class BracketSmith
      */
     public function processFile( string $path ) : bool
     {
+        if ( $this->format['mode'] === 'full' )
+            return $this->processFull( [ $path ] );
         if ( ! file_exists( $path ) )
         {
             $this->reportError( "❌ Path not found: " . $path );
@@ -262,6 +281,50 @@ class BracketSmith
         {
             $this->reportError( sprintf( "❌ Error processing file %s: ", $path ) . $e->getMessage() );
 
+            return false;
+        }
+    }
+
+    private function processFull( array $paths, bool $optional = false ) : bool
+    {
+        try
+        {
+            $plan = ( new FullPipeline() )->prepare( $paths, $optional, $this->exclude, $this->format, function ( int $count ) {
+                $this->processed_count += $count;
+            } );
+            $writer = new AtomicFileWriter();
+            $finder = new FullFileFinder( getcwd(), $this->exclude );
+            // Validate every snapshot before the first replacement.
+            foreach ( $plan as $file )
+            {
+                $finder->select( [ $file['path'] ] );
+                $writer->verify( $file['path'], $file['relative'], $file['original'], $file['stat'] );
+            }
+            foreach ( $plan as $file )
+            {
+                $path = $file['relative'];
+                if ( $file['original'] === $file['output'] )
+                {
+                    $this->verboseLog( "No changes needed: " . $path );
+                    continue;
+                }
+                if ( ! $this->dry_run && ! $this->checking )
+                {
+                    $finder->select( [ $file['path'] ] );
+                    $writer->replace( $file['path'], $path, $file['original'], $file['output'], $file['stat'] );
+                    $this->verboseLog( "Processed: " . $path );
+                }
+                elseif ( $this->checking )
+                    $this->log( "Would reformat: " . $path );
+                else
+                    $this->verboseLog( "Would be processed: " . $path );
+                $this->changed_count++;
+            }
+            return true;
+        }
+        catch ( \Throwable $error )
+        {
+            fwrite( STDERR, 'BracketSmith: ' . $error->getMessage() . "\n" );
             return false;
         }
     }

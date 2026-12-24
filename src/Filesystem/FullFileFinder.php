@@ -1,0 +1,117 @@
+<?php
+
+namespace BracketSmith\Filesystem;
+
+use RuntimeException;
+use FilesystemIterator;
+
+/** @internal */
+final class FullFileFinder
+{
+    private string $root;
+    private array $exclude;
+    private array $selected = [];
+
+    public function __construct( string $root, array $exclude )
+    {
+        $this->root = $this->normalize( $root );
+        $this->exclude = $exclude;
+    }
+
+    public function select( array $paths, bool $optional = false ) : array
+    {
+        $this->selected = [];
+        foreach ( $paths as $path ) {
+            if ( $optional && ! file_exists( $path ) && ! is_link( $path ) )
+                continue;
+            $this->visit( $path, true );
+        }
+        return array_values( $this->selected );
+    }
+
+    private function normalize( string $path ) : string
+    {
+        $path = str_replace( '\\', '/', $path );
+        return rtrim( $path, '/' ) ?: '/';
+    }
+
+    private function key( string $path ) : string
+    {
+        return DIRECTORY_SEPARATOR === '\\' ? strtolower( $path ) : $path;
+    }
+
+    private function relative( string $path ) : ?string
+    {
+        $root = rtrim( $this->root, '/' );
+        if ( $this->key( $path ) === $this->key( $this->root ) )
+            return '';
+        $prefix = $root . '/';
+        if ( strpos( $this->key( $path ), $this->key( $prefix ) ) !== 0 )
+            return null;
+        return substr( $path, strlen( $prefix ) );
+    }
+
+    private function protected( string $relative, bool $directory ) : bool
+    {
+        $path = strtolower( $relative );
+        if ( preg_match( '~(?:^|/)(?:\.git|vendor|node_modules|storage)(?:/|$)|(?:^|/)bootstrap/cache(?:/|$)~', $path ) )
+            return true;
+        $candidate = $relative . ( $directory ? '/' : '' );
+        foreach ( $this->exclude as $pattern )
+            if ( strpos( $candidate, str_replace( '\\', '/', $pattern ) ) !== false )
+                return true;
+        return false;
+    }
+
+    private function visit( string $path, bool $explicit ) : void
+    {
+        clearstatcache( true );
+        $real = realpath( $path );
+        $canonical = $real === false ? null : $this->normalize( $real );
+        $relative = $canonical === null ? null : $this->relative( $canonical );
+        $directory = is_dir( $path );
+        if ( $canonical === null || $relative === null || $this->hasLink( $path, $canonical )
+            || $this->protected( $relative, $directory )
+            || ( ! $directory && ( ! is_file( $path ) || ! preg_match( '/\.php$/iD', $path ) || preg_match( '/\.blade\.php$/iD', $path ) ) ) ) {
+            if ( $explicit )
+                throw new RuntimeException( 'Invalid, protected or missing full-mode path: ' . $path );
+            return;
+        }
+        if ( $directory ) {
+            $iterator = new FilesystemIterator( $path, FilesystemIterator::SKIP_DOTS );
+            foreach ( $iterator as $item )
+                $this->visit( $item->getPathname(), false );
+            return;
+        }
+        $stat = @stat( $real );
+        if ( $stat === false || $stat['nlink'] > 1 )
+            throw new RuntimeException( 'Cannot select file or file has multiple hard links: ' . $path );
+        $this->selected[$this->key( $canonical )] = [ 'path' => $real, 'relative' => $relative ];
+    }
+
+    // Check every lexical component, not just the final entry. A junction whose
+    // resolved target differs from the lexical path is rejected as well.
+    private function hasLink( string $path, string $canonical ) : bool
+    {
+        $absolute = $this->normalize( $path );
+        if ( ! preg_match( '~^(?:/|[A-Za-z]:/)~', $absolute ) )
+            $absolute = rtrim( $this->root, '/' ) . '/' . $absolute;
+        $parts = explode( '/', $absolute );
+        $walk = [];
+        foreach ( $parts as $part ) {
+            if ( $part === '.' )
+                continue;
+            if ( $part === '..' ) {
+                if ( count( $walk ) <= 1 )
+                    return true;
+                array_pop( $walk );
+                continue;
+            }
+            $walk[] = $part;
+            $prefix = implode( '/', $walk );
+            if ( $prefix !== '' && is_link( $prefix ) )
+                return true;
+        }
+        return $this->key( $this->normalize( implode( '/', $walk ) ) ) !== $this->key( $canonical );
+    }
+}
