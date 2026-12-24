@@ -84,9 +84,9 @@ final class FullFileFinder
             return;
         }
         $stat = @stat( $real );
-        if ( $stat === false || $stat['nlink'] > 1 )
+        if ( $stat === false || $stat[ 'nlink' ] > 1 )
             throw new RuntimeException( 'Cannot select file or file has multiple hard links: ' . $path );
-        $this->selected[$this->key( $canonical )] = [ 'path' => $real, 'relative' => $relative ];
+        $this->selected[ $this->key( $canonical ) ] = [ 'path' => $real, 'relative' => $relative ];
     }
 
     // Check every lexical component, not just the final entry. A junction whose

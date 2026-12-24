@@ -19,12 +19,12 @@ final class PhpCsFixerFormatter
             return null;
         $root = realpath( dirname( __DIR__, 2 ) );
         foreach ( InstalledVersions::getAllRawData() as $data ) {
-            $packages = $data['versions'];
-            $native = $packages['costamateus/bracketsmith']['install_path'] ?? null;
+            $packages = $data[ 'versions' ];
+            $native = $packages[ 'costamateus/bracketsmith' ][ 'install_path' ] ?? null;
             if ( $native === null || realpath( $native ) !== $root )
                 continue;
-            $shim = $packages['php-cs-fixer/shim'] ?? null;
-            if ( isset( $shim['install_path'], $shim['pretty_version'] ) )
+            $shim = $packages[ 'php-cs-fixer/shim' ] ?? null;
+            if ( isset( $shim[ 'install_path' ], $shim[ 'pretty_version' ] ) )
                 return $shim;
         }
         return null;
@@ -35,8 +35,8 @@ final class PhpCsFixerFormatter
         $shim = self::installation();
         if ( $shim === null )
             return 'not installed in this Composer installation';
-        $version = ltrim( $shim['pretty_version'], 'v' );
-        if ( ! is_file( $shim['install_path'] . '/php-cs-fixer' ) || ! is_file( $shim['install_path'] . '/php-cs-fixer.phar' ) )
+        $version = ltrim( $shim[ 'pretty_version' ], 'v' );
+        if ( ! is_file( $shim[ 'install_path' ] . '/php-cs-fixer' ) || ! is_file( $shim[ 'install_path' ] . '/php-cs-fixer.phar' ) )
             return $version . ' (unavailable executable)';
         return $version . ( $version === self::VERSION ? ' (available)' : ' (unsupported version)' );
     }
@@ -44,10 +44,10 @@ final class PhpCsFixerFormatter
     public function __construct()
     {
         $shim = self::installation();
-        if ( $shim === null || ltrim( $shim['pretty_version'], 'v' ) !== self::VERSION )
+        if ( $shim === null || ltrim( $shim[ 'pretty_version' ], 'v' ) !== self::VERSION )
             throw new RuntimeException( 'Full mode requires php-cs-fixer/shim ' . self::VERSION . ' in the same Composer installation.' );
-        $bin = realpath( $shim['install_path'] . '/php-cs-fixer' );
-        if ( $bin === false || ! is_file( $shim['install_path'] . '/php-cs-fixer.phar' ) )
+        $bin = realpath( $shim[ 'install_path' ] . '/php-cs-fixer' );
+        if ( $bin === false || ! is_file( $shim[ 'install_path' ] . '/php-cs-fixer.phar' ) )
             throw new RuntimeException( 'PHP-CS-Fixer executable is unavailable.' );
         $this->binary = $bin;
     }

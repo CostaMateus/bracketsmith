@@ -52,7 +52,7 @@ final class Configuration
         }
         $format = array_replace( [ 'mode' => 'core', 'preset' => 'bracketsmith', 'allowRisky' => false, 'rules' => new stdClass() ], $format, self::$overrides );
         self::validateFormat( $format );
-        if ( $format['mode'] === 'core' && array_intersect( array_keys( self::$overrides ), [ 'preset', 'allowRisky', 'targetPhp' ] ) !== [] )
+        if ( $format[ 'mode' ] === 'core' && array_intersect( array_keys( self::$overrides ), [ 'preset', 'allowRisky', 'targetPhp' ] ) !== [] )
             throw new InvalidArgumentException( 'Preset, risk and target PHP options require full mode.' );
 
         return [

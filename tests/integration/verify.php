@@ -1,0 +1,193 @@
+<?php
+
+// Real consumer-level contract checks. Invoke with an installed Composer proxy.
+if ( $argc !== 3 || ! in_array( $argv[ 2 ], [ 'core', 'full' ], true ) )
+    throw new InvalidArgumentException( 'Usage: verify.php proxy core|full' );
+$binary = realpath( $argv[ 1 ] );
+if ( $binary === false )
+    throw new RuntimeException( 'Composer proxy is missing.' );
+$mode = $argv[ 2 ];
+$root = sys_get_temp_dir() . '/bracketsmith-consumer-' . bin2hex( random_bytes( 10 ) );
+mkdir( $root, 0700 );
+$cwd = getcwd();
+$checks = 0;
+
+function verify( $expected, $actual, string $label ) : void
+{
+    global $checks;
+    $checks++;
+    if ( $expected !== $actual )
+        throw new RuntimeException( $label . ': expected ' . var_export( $expected, true ) . ', got ' . var_export( $actual, true ) );
+}
+
+function cli( array $args, int $expected, array $phpOptions = [] ) : string
+{
+    global $binary;
+    $output = tmpfile();
+    $error = tmpfile();
+    $process = proc_open( array_merge( [ PHP_BINARY ], $phpOptions, [ $binary ], $args ), [ 0 => [ 'pipe', 'r' ], 1 => $output, 2 => $error ], $pipes, null, null, [ 'bypass_shell' => true ] );
+    if ( ! is_resource( $process ) )
+        throw new RuntimeException( 'Cannot start consumer CLI.' );
+    fclose( $pipes[ 0 ] );
+    $exit = proc_close( $process );
+    rewind( $output );
+    rewind( $error );
+    $out = stream_get_contents( $output );
+    $err = stream_get_contents( $error );
+    fclose( $output );
+    fclose( $error );
+    verify( $expected, $exit, implode( ' ', $args ) . "\n" . $out . $err );
+    return $out . $err;
+}
+
+function removeTree( string $dir ) : void
+{
+    foreach ( new FilesystemIterator( $dir, FilesystemIterator::SKIP_DOTS ) as $item )
+        $item->isDir() && ! $item->isLink() ? removeTree( $item->getPathname() ) : unlink( $item->getPathname() );
+    rmdir( $dir );
+}
+
+try {
+    chdir( $root );
+    $original = '<?php return [1,2];';
+    mkdir( 'app' );
+    file_put_contents( 'app/file.php', $original );
+    cli( [ '--version' ], 0 );
+    cli( [ '--help' ], 0 );
+    cli( [ '--check' ], 2 );
+    cli( [ '--dry-run' ], 0 );
+    verify( $original, file_get_contents( 'app/file.php' ), 'Native preview unchanged' );
+
+    if ( $mode === 'core' ) {
+        cli( [ '--full' ], 1 );
+        verify( $original, file_get_contents( 'app/file.php' ), 'Missing engine leaves file intact' );
+        cli( [], 0 );
+        verify( '<?php return [ 1,2 ];', file_get_contents( 'app/file.php' ), 'Native without shim' );
+        cli( [ '--check' ], 0 );
+    } else {
+        $target = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+        $tempBefore = glob( sys_get_temp_dir() . '/bracketsmith-full-*' ) ?: [];
+        foreach ( [
+            [ '--core', '--full' ], [ '--full', '--check', '--dry-run' ], [ '--allow-risky', '--no-risky' ],
+            [ '--preset=bracketsmith' ], [ '--full', '--preset=unknown' ], [ '--full', '--target-php=9.0' ],
+            [ '--full', '--preset=bracketsmith-legacy' ], [ '--full', '--preset=bracketsmith-legacy', '--allow-risky' ],
+        ] as $args ) {
+            cli( $args, 1 );
+            verify( $original, file_get_contents( 'app/file.php' ), 'Invalid options never write' );
+        }
+        foreach ( [
+            '{"format":[]}',
+            '{"format":{"mode":"full","allowRisky":"false"}}',
+            '{"format":{"mode":"full","rules":{"strict_comparison":true}}}',
+            '{"format":{"mode":"full","allowRisky":true,"targetPhp":"7.4","rules":{"modernize_strpos":true}}}',
+            '{"format":{"mode":"full","rules":{"unknown_rule":true}}}',
+            '{"format":{"mode":"full","rules":{"array_syntax":{"nonexistent":true}}}}',
+        ] as $json ) {
+            file_put_contents( 'bracketsmith.json', $json );
+            cli( [], 1 );
+            verify( $original, file_get_contents( 'app/file.php' ), 'Invalid configuration never writes' );
+        }
+        file_put_contents( 'bracketsmith.json', '{"format":{"mode":"full"}}' );
+        touch( 'app/file.php', 1000000000 );
+        clearstatcache();
+        $permissions = fileperms( 'app/file.php' );
+        cli( [ '--dry-run' ], 0 );
+        cli( [ '--check' ], 2 );
+        clearstatcache();
+        verify( $original, file_get_contents( 'app/file.php' ), 'Full preview preserves content' );
+        verify( 1000000000, filemtime( 'app/file.php' ), 'Full preview preserves timestamp' );
+        verify( $permissions, fileperms( 'app/file.php' ), 'Full preview preserves permissions' );
+        cli( [ '--core', '--dry-run' ], 0 );
+        cli( [], 0 );
+        verify( "<?php\n\nreturn [ 1, 2 ];\n", str_replace( "\r\n", "\n", file_get_contents( 'app/file.php' ) ), 'Full output' );
+        cli( [ '--check' ], 0 );
+
+        file_put_contents( 'app/bad.php', '<?php function broken( {' );
+        file_put_contents( 'app/file.php', $original );
+        cli( [], 1 );
+        verify( $original, file_get_contents( 'app/file.php' ), 'Invalid input aborts entire preparation' );
+        unlink( 'app/bad.php' );
+        mkdir( 'app/vendor' );
+        mkdir( 'storage' );
+        foreach ( [ 'app/vendor/a.php', 'storage/a.php', 'app/a.blade.php' ] as $excluded ) {
+            file_put_contents( $excluded, $original );
+            cli( [ $excluded ], 1 );
+        }
+        file_put_contents( 'app/second.php', $original );
+        $out = cli( [ '--check', 'app', 'app/file.php', './app/second.php' ], 2 );
+        verify( true, strpos( $out, '2 files checked.' ) !== false, 'Canonical deduplication' );
+        foreach ( [ 'app/vendor/a.php', 'storage/a.php', 'app/a.blade.php' ] as $excluded )
+            verify( $original, file_get_contents( $excluded ), 'Protected original' );
+        cli( [ '../' ], 1 );
+        cli( [ 'app/missing.php' ], 1 );
+        if ( @link( 'app/file.php', 'app/link.php' ) ) {
+            clearstatcache();
+            if ( stat( 'app/file.php' )[ 'nlink' ] > 1 )
+                cli( [ 'app/file.php' ], 1 );
+            unlink( 'app/link.php' );
+        }
+        if ( @symlink( 'file.php', 'app/symlink.php' ) ) {
+            cli( [ 'app/symlink.php' ], 1 );
+            unlink( 'app/symlink.php' );
+        }
+        file_put_contents( '-name with spaces.php', $original );
+        cli( [ '--check', '--', '-name with spaces.php' ], 2 );
+        cli( [ '--', '-name with spaces.php' ], 0 );
+        cli( [ '--check', '--', '-name with spaces.php' ], 0 );
+        file_put_contents( '.hidden.php', $original );
+        cli( [ '.hidden.php' ], 0 );
+        verify( "<?php\n\nreturn [ 1, 2 ];\n", str_replace( "\r\n", "\n", file_get_contents( '.hidden.php' ) ), 'Hidden file processed by both motors' );
+
+        // Project formatter configurations are never executed.
+        file_put_contents( '.php-cs-fixer.php', '<?php throw new RuntimeException("ambient config executed");' );
+        file_put_contents( 'pint.json', 'invalid' );
+        cli( [ 'app/file.php' ], 0 );
+        cli( [ '--check', 'app/file.php' ], 0 );
+
+        // Exercise replacement failure and observed concurrent edits at commit time.
+        file_put_contents( 'app/file.php', $original );
+        file_put_contents( 'inject.php', '<?php namespace BracketSmith; function rename($from,$to) { return false; }' );
+        cli( [ 'app/file.php' ], 1, [ '-d', 'auto_prepend_file=' . $root . '/inject.php' ] );
+        verify( $original, file_get_contents( 'app/file.php' ), 'Replacement failure preserves original' );
+        verify( [], glob( 'app/bsm*' ) ?: [], 'Temporary sibling cleaned' );
+        file_put_contents( 'inject.php', '<?php namespace BracketSmith; function file_put_contents($p,$d,$f=0) { $r=\\file_put_contents($p,$d,$f); if (strncmp(basename($p),"bsm",3)===0) \\file_put_contents(dirname($p)."/file.php","<?php return [9];"); return $r; }' );
+        cli( [ 'app/file.php' ], 1, [ '-d', 'auto_prepend_file=' . $root . '/inject.php' ] );
+        verify( '<?php return [9];', file_get_contents( 'app/file.php' ), 'Concurrent edit retained' );
+        verify( [], glob( 'app/bsm*' ) ?: [], 'Concurrent failure cleanup' );
+        unlink( 'inject.php' );
+
+        // Controlled regression: unsafe byte-count and PHP upgrade rules are not
+        // silently applied by the default preset.
+        file_put_contents( 'bytes.php', '<?php return [strlen("ação"), strpos("abc","b") !== false];' );
+        cli( [ 'bytes.php' ], 0 );
+        verify( true, strpos( file_get_contents( 'bytes.php' ), 'strlen(' ) !== false, 'Byte count retained' );
+        verify( false, strpos( file_get_contents( 'bytes.php' ), 'str_contains(' ) !== false, 'No PHP version upgrade' );
+
+        $corpus = json_decode( file_get_contents( dirname( __DIR__ ) . '/fixtures/formatting.json' ), true, 512, JSON_THROW_ON_ERROR );
+        mkdir( 'corpus' );
+        foreach ( $corpus as $name => $fixture )
+            if ( PHP_VERSION_ID >= $fixture[ 'minimumPhp' ] )
+                file_put_contents( 'corpus/' . $name, $fixture[ 'input' ] );
+        cli( [ 'corpus' ], 0 );
+        foreach ( $corpus as $name => $fixture )
+            if ( PHP_VERSION_ID >= $fixture[ 'minimumPhp' ] )
+                verify( $fixture[ 'safe' ], file_get_contents( 'corpus/' . $name ), 'Conservative corpus: ' . $name );
+        cli( [ '--check', 'corpus' ], 0 );
+        if ( PHP_VERSION_ID >= 80400 ) {
+            foreach ( $corpus as $name => $fixture )
+                if ( PHP_VERSION_ID >= $fixture[ 'minimumPhp' ] )
+                    file_put_contents( 'corpus/' . $name, $fixture[ 'input' ] );
+            $args = [ '--preset=bracketsmith-legacy', '--allow-risky', '--target-php=' . $target, 'corpus' ];
+            cli( $args, 0 );
+            foreach ( $corpus as $name => $fixture )
+                if ( PHP_VERSION_ID >= $fixture[ 'minimumPhp' ] )
+                    verify( $fixture[ 'legacy' ], file_get_contents( 'corpus/' . $name ), 'Legacy corpus: ' . $name );
+            cli( array_merge( [ '--check' ], $args ), 0 );
+        }
+        verify( $tempBefore, glob( sys_get_temp_dir() . '/bracketsmith-full-*' ) ?: [], 'All isolated work directories removed' );
+    }
+    echo "Consumer $mode: $checks checks passed.\n";
+} finally {
+    chdir( $cwd );
+    removeTree( $root );
+}

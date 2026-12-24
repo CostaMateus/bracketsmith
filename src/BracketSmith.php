@@ -78,10 +78,10 @@ class BracketSmith
     private function loadConfig() : void
     {
         $config = \BracketSmith\Configuration\Configuration::load();
-        $this->include = $config['include'];
-        $this->exclude = $config['exclude'];
-        $this->custom_include = $config['customInclude'];
-        $this->format = $config['format'];
+        $this->include = $config[ 'include' ];
+        $this->exclude = $config[ 'exclude' ];
+        $this->custom_include = $config[ 'customInclude' ];
+        $this->format = $config[ 'format' ];
     }
 
     /**
@@ -95,7 +95,7 @@ class BracketSmith
     {
         $this->processed_count = 0;
         $this->changed_count = 0;
-        $full = $this->format['mode'] === 'full';
+        $full = $this->format[ 'mode' ] === 'full';
         $this->log( $this->checking ? ( $full ? "Checking PHP formatting..." : "Checking PHP array formatting..." ) : ( $full ? "Processing PHP formatting..." : "🔧 Processing array spacing..." ) );
 
         if ( $full )
@@ -162,7 +162,7 @@ class BracketSmith
      */
     public function processDirectory( string $dir_path ) : bool
     {
-        if ( $this->format['mode'] === 'full' )
+        if ( $this->format[ 'mode' ] === 'full' )
         {
             if ( ! is_dir( $dir_path ) )
             {
@@ -201,7 +201,7 @@ class BracketSmith
      */
     public function processFile( string $path ) : bool
     {
-        if ( $this->format['mode'] === 'full' )
+        if ( $this->format[ 'mode' ] === 'full' )
             return $this->processFull( [ $path ] );
         if ( ! file_exists( $path ) )
         {
@@ -275,21 +275,21 @@ class BracketSmith
             // Validate every snapshot before the first replacement.
             foreach ( $plan as $file )
             {
-                $finder->select( [ $file['path'] ] );
-                $writer->verify( $file['path'], $file['relative'], $file['original'], $file['stat'] );
+                $finder->select( [ $file[ 'path' ] ] );
+                $writer->verify( $file[ 'path' ], $file[ 'relative' ], $file[ 'original' ], $file[ 'stat' ] );
             }
             foreach ( $plan as $file )
             {
-                $path = $file['relative'];
-                if ( $file['original'] === $file['output'] )
+                $path = $file[ 'relative' ];
+                if ( $file[ 'original' ] === $file[ 'output' ] )
                 {
                     $this->verboseLog( "No changes needed: " . $path );
                     continue;
                 }
                 if ( ! $this->dry_run && ! $this->checking )
                 {
-                    $finder->select( [ $file['path'] ] );
-                    $writer->replace( $file['path'], $path, $file['original'], $file['output'], $file['stat'] );
+                    $finder->select( [ $file[ 'path' ] ] );
+                    $writer->replace( $file[ 'path' ], $path, $file[ 'original' ], $file[ 'output' ], $file[ 'stat' ] );
                     $this->verboseLog( "Processed: " . $path );
                 }
                 elseif ( $this->checking )

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- Preserve dependency-free core formatting as the default and add opt-in full formatting through the pinned PHP CS Fixer shim.
+- Add versioned conservative and legacy presets, explicit risk authorization and minimum target PHP guards.
+- Add isolated, bounded, convergent formatting with syntax validation, protected file selection and safe per-file replacement.
+- Preserve existing CLI and PHP API signatures; reset statistics per run and retain check/dry-run exit codes.
+- Expand regression, real Composer consumer and Laravel dependency-resolution CI. Full-mode PHP 8.6 remains experimental.
+
 ## 0.4.0 - 2026-12-22
 
 - Add the read-only `--check` CLI mode. It exits with status 2 when formatting is required and status 1 on operational errors. Existing dry-run exit codes are preserved.

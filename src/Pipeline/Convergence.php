@@ -16,9 +16,9 @@ final class Convergence
             if ( $next === $current )
                 return $next;
             $hash = hash( 'sha256', serialize( $next ) );
-            if ( isset( $seen[$hash] ) )
+            if ( isset( $seen[ $hash ] ) )
                 throw new RuntimeException( 'Formatting cycle detected.' );
-            $seen[$hash] = true;
+            $seen[ $hash ] = true;
             $current = $next;
         }
         throw new RuntimeException( 'Formatting did not converge within four passes.' );

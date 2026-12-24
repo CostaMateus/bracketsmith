@@ -24,26 +24,26 @@ final class FullPipeline
         try {
             if ( ! mkdir( $directory . '/files', 0700 ) )
                 throw new RuntimeException( 'Cannot create isolated file directory.' );
-            $engine->prepare( $directory, $rules, $format['allowRisky'], $format['targetPhp'] ?? null );
+            $engine->prepare( $directory, $rules, $format[ 'allowRisky' ], $format[ 'targetPhp' ] ?? null );
             $initial = [];
             $writer = new AtomicFileWriter();
             foreach ( $files as $index => &$file ) {
-                $path = $file['path'];
+                $path = $file[ 'path' ];
                 $content = @file_get_contents( $path );
                 if ( $content === false )
                     throw new RuntimeException( 'Cannot read file: ' . $path );
-                $file['stat'] = $writer->verify( $path, $path, $content );
-                if ( $file['stat']['nlink'] > 1 )
+                $file[ 'stat' ] = $writer->verify( $path, $path, $content );
+                if ( $file[ 'stat' ][ 'nlink' ] > 1 )
                     throw new RuntimeException( 'File has multiple hard links: ' . $path );
-                $file['original'] = $content;
+                $file[ 'original' ] = $content;
                 // Unique directories preserve basenames without collisions.
                 $folder = $directory . '/files/' . $index;
                 if ( ! mkdir( $folder, 0700 ) )
                     throw new RuntimeException( 'Cannot prepare staged file.' );
-                $file['staged'] = $folder . '/' . basename( $path );
-                $this->write( $file['staged'], $content );
-                $this->lint( $file['staged'], $directory );
-                $initial[$index] = $content;
+                $file[ 'staged' ] = $folder . '/' . basename( $path );
+                $this->write( $file[ 'staged' ], $content );
+                $this->lint( $file[ 'staged' ], $directory );
+                $initial[ $index ] = $content;
             }
             unset( $file );
             if ( $files === [] ) {
@@ -57,20 +57,20 @@ final class FullPipeline
                 $engine->format( $directory );
                 $next = [];
                 foreach ( $files as $index => $file ) {
-                    $content = @file_get_contents( $file['staged'] );
+                    $content = @file_get_contents( $file[ 'staged' ] );
                     if ( $content === false )
                         throw new RuntimeException( 'Cannot read staged output.' );
                     $content = $native->format( $content );
-                    $this->write( $file['staged'], $content );
-                    $this->lint( $file['staged'], $directory );
-                    $next[$index] = $content;
+                    $this->write( $file[ 'staged' ], $content );
+                    $this->lint( $file[ 'staged' ], $directory );
+                    $next[ $index ] = $content;
                 }
                 return $next;
             } );
             $plan = [];
             foreach ( $files as $index => $file ) {
-                unset( $file['staged'] );
-                $file['output'] = $final[$index];
+                unset( $file[ 'staged' ] );
+                $file[ 'output' ] = $final[ $index ];
                 $plan[] = $file;
             }
             return $plan;

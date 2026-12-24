@@ -16,10 +16,10 @@ final class AtomicFileWriter
         if ( $expected !== null && ( ! $same_path || is_link( $target ) ) )
             throw new RuntimeException( "File identity changed during processing: " . $path );
         if ( $metadata === false || @file_get_contents( $target ) !== $content
-            || ( $expected !== null && ( $metadata['dev'] !== $expected['dev'] || $metadata['ino'] !== $expected['ino']
-                || $metadata['nlink'] !== $expected['nlink'] || $metadata['mode'] !== $expected['mode']
-                || $metadata['uid'] !== $expected['uid'] || $metadata['gid'] !== $expected['gid']
-                || $metadata['mtime'] !== $expected['mtime'] ) ) )
+            || ( $expected !== null && ( $metadata[ 'dev' ] !== $expected[ 'dev' ] || $metadata[ 'ino' ] !== $expected[ 'ino' ]
+                || $metadata[ 'nlink' ] !== $expected[ 'nlink' ] || $metadata[ 'mode' ] !== $expected[ 'mode' ]
+                || $metadata[ 'uid' ] !== $expected[ 'uid' ] || $metadata[ 'gid' ] !== $expected[ 'gid' ]
+                || $metadata[ 'mtime' ] !== $expected[ 'mtime' ] ) ) )
             throw new RuntimeException( "File changed during processing: " . $path );
         return $metadata;
     }

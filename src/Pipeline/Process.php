@@ -23,11 +23,11 @@ final class Process
             $process = @proc_open( $arguments, [ 0 => [ 'pipe', 'r' ], 1 => $stdout, 2 => $stderr ], $pipes, $directory, null, [ 'bypass_shell' => true ] );
             if ( ! is_resource( $process ) )
                 throw new RuntimeException( 'Cannot start external PHP process.' );
-            fclose( $pipes[0] );
+            fclose( $pipes[ 0 ] );
             $start = microtime( true );
             do {
                 $status = proc_get_status( $process );
-                if ( ! $status['running'] )
+                if ( ! $status[ 'running' ] )
                     break;
                 if ( microtime( true ) - $start >= $timeout ) {
                     proc_terminate( $process, 9 );
@@ -37,7 +37,7 @@ final class Process
             } while ( true );
             $closed = proc_close( $process );
             $process = null;
-            $exit = $status['exitcode'] >= 0 ? $status['exitcode'] : $closed;
+            $exit = $status[ 'exitcode' ] >= 0 ? $status[ 'exitcode' ] : $closed;
             rewind( $stdout );
             rewind( $stderr );
             $output = stream_get_contents( $stdout );
