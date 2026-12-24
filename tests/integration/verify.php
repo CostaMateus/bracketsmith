@@ -147,11 +147,11 @@ try {
         // Exercise replacement failure and observed concurrent edits at commit time.
         file_put_contents( 'app/file.php', $original );
         file_put_contents( 'inject.php', '<?php namespace BracketSmith; function rename($from,$to) { return false; }' );
-        cli( [ 'app/file.php' ], 1, [ '-d', 'auto_prepend_file=' . $root . '/inject.php' ] );
+        cli( [ 'app/file.php' ], 1, [ '-d', 'auto_prepend_file=./inject.php' ] );
         verify( $original, file_get_contents( 'app/file.php' ), 'Replacement failure preserves original' );
         verify( [], glob( 'app/bsm*' ) ?: [], 'Temporary sibling cleaned' );
         file_put_contents( 'inject.php', '<?php namespace BracketSmith; function file_put_contents($p,$d,$f=0) { $r=\\file_put_contents($p,$d,$f); if (strncmp(basename($p),"bsm",3)===0) \\file_put_contents(dirname($p)."/file.php","<?php return [9];"); return $r; }' );
-        cli( [ 'app/file.php' ], 1, [ '-d', 'auto_prepend_file=' . $root . '/inject.php' ] );
+        cli( [ 'app/file.php' ], 1, [ '-d', 'auto_prepend_file=./inject.php' ] );
         verify( '<?php return [9];', file_get_contents( 'app/file.php' ), 'Concurrent edit retained' );
         verify( [], glob( 'app/bsm*' ) ?: [], 'Concurrent failure cleanup' );
         unlink( 'inject.php' );
