@@ -7,6 +7,7 @@ use RuntimeException;
 use InvalidArgumentException;
 use BracketSmith\Filesystem\CoreFileFinder;
 use BracketSmith\Reporting\ConsoleReporter;
+use BracketSmith\Reporting\ExecutionReport;
 use BracketSmith\Pipeline\FullPipeline;
 use BracketSmith\Filesystem\FullFileFinder;
 
@@ -82,6 +83,8 @@ class BracketSmith
         $this->exclude = $config[ 'exclude' ];
         $this->custom_include = $config[ 'customInclude' ];
         $this->format = $config[ 'format' ];
+        if ( $report = ExecutionReport::active() )
+            $report->mode = $this->format[ 'mode' ];
     }
 
     /**
@@ -187,6 +190,8 @@ class BracketSmith
         catch ( Exception $e )
         {
             $this->reportError( sprintf( "❌ Error processing directory %s: ", $dir_path ) . $e->getMessage() );
+            if ( $report = ExecutionReport::active() )
+                $report->failure( $e, $dir_path );
 
             return false;
         }
@@ -206,6 +211,8 @@ class BracketSmith
         if ( ! file_exists( $path ) )
         {
             $this->reportError( "❌ Path not found: " . $path );
+            if ( $report = ExecutionReport::active() )
+                $report->diagnostic( 'error', 'PATH_REJECTED', 'Path not found.', $path );
 
             return false;
         }
@@ -216,6 +223,8 @@ class BracketSmith
 
         // Process single file
         $this->processed_count++;
+        $report = ExecutionReport::active();
+        $entry = $report ? $report->begin( $path ) : null;
 
         try
         {
@@ -247,17 +256,25 @@ class BracketSmith
                 }
 
                 $this->changed_count++;
+                if ( $report )
+                    $report->finish( $entry, ( $this->dry_run || $this->checking ) ? 'would_change' : 'changed', $content, $new_content );
 
                 return true;
             }
 
             $this->verboseLog( "⏭️ No changes needed: " . $path );
+            if ( $report )
+                $report->finish( $entry, 'unchanged' );
 
             return true;
         }
         catch ( Exception | \ParseError $e )
         {
             $this->reportError( sprintf( "❌ Error processing file %s: ", $path ) . $e->getMessage() );
+            if ( $report ) {
+                $report->finish( $entry, 'failed' );
+                $report->failure( $e, $path );
+            }
 
             return false;
         }
@@ -265,25 +282,38 @@ class BracketSmith
 
     private function processFull( array $paths, bool $optional = false ) : bool
     {
+        $report = ExecutionReport::active();
+        $entries = [];
+        $activeEntry = null;
+        $activePath = null;
         try
         {
             $plan = ( new FullPipeline() )->prepare( $paths, $optional, $this->exclude, $this->format, function ( int $count ) {
                 $this->processed_count += $count;
             } );
+            if ( $report )
+                foreach ( $plan as $index => $file )
+                    $entries[ $index ] = $report->begin( $file[ 'relative' ] );
             $writer = new AtomicFileWriter();
             $finder = new FullFileFinder( getcwd(), $this->exclude );
             // Validate every snapshot before the first replacement.
-            foreach ( $plan as $file )
+            foreach ( $plan as $index => $file )
             {
+                $activeEntry = $entries[ $index ] ?? null;
+                $activePath = $file[ 'relative' ];
                 $finder->select( [ $file[ 'path' ] ] );
                 $writer->verify( $file[ 'path' ], $file[ 'relative' ], $file[ 'original' ], $file[ 'stat' ] );
             }
-            foreach ( $plan as $file )
+            foreach ( $plan as $index => $file )
             {
                 $path = $file[ 'relative' ];
+                $activeEntry = $entries[ $index ] ?? null;
+                $activePath = $path;
                 if ( $file[ 'original' ] === $file[ 'output' ] )
                 {
                     $this->verboseLog( "No changes needed: " . $path );
+                    if ( $report )
+                        $report->finish( $activeEntry, 'unchanged' );
                     continue;
                 }
                 if ( ! $this->dry_run && ! $this->checking )
@@ -297,12 +327,20 @@ class BracketSmith
                 else
                     $this->verboseLog( "Would be processed: " . $path );
                 $this->changed_count++;
+                if ( $report )
+                    $report->finish( $activeEntry, ( $this->dry_run || $this->checking ) ? 'would_change' : 'changed', $file[ 'original' ], $file[ 'output' ] );
             }
             return true;
         }
         catch ( \Throwable $error )
         {
-            fwrite( STDERR, 'BracketSmith: ' . $error->getMessage() . "\n" );
+            if ( $report ) {
+                if ( $activeEntry !== null )
+                    $report->finish( $activeEntry, 'failed' );
+                $report->failure( $error, $activePath );
+            }
+            if ( ! $report || ( ! $report->json && ! $report->diff ) )
+                fwrite( STDERR, 'BracketSmith: ' . $error->getMessage() . "\n" );
             return false;
         }
     }

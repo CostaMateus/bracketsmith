@@ -6,7 +6,7 @@ if ( $argc < 3 || ! in_array( $argv[ 2 ], [ 'core', 'full' ], true ) )
 $directory = $argv[ 1 ];
 if ( ! is_dir( $directory ) && ! mkdir( $directory, 0700, true ) )
     throw new RuntimeException( 'Cannot create test directory.' );
-$requirements = [ 'costamateus/bracketsmith' => '0.5.0' ];
+$requirements = [ 'costamateus/bracketsmith' => '0.6.0' ];
 if ( $argv[ 2 ] === 'full' )
     $requirements[ 'php-cs-fixer/shim' ] = '3.95.33';
 if ( isset( $argv[ 3 ] ) )
@@ -18,7 +18,7 @@ $manifest = [
         [
             'type' => 'path',
             'url' => dirname( __DIR__, 2 ),
-            'options' => [ 'symlink' => false, 'versions' => [ 'costamateus/bracketsmith' => '0.5.0' ] ],
+            'options' => [ 'symlink' => false, 'versions' => [ 'costamateus/bracketsmith' => '0.6.0' ] ],
         ],
     ],
 ];

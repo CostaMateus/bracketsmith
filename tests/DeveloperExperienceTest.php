@@ -1,0 +1,185 @@
+<?php
+
+namespace BracketSmith\Tests;
+
+use PHPUnit\Framework\TestCase;
+
+final class DeveloperExperienceTest extends TestCase
+{
+    private string $directory;
+
+    protected function setUp(): void
+    {
+        $this->directory = sys_get_temp_dir() . '/bracketsmith-dx-' . bin2hex(random_bytes(8));
+        mkdir($this->directory);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (new \FilesystemIterator($this->directory) as $file)
+            unlink($file->getPathname());
+        rmdir($this->directory);
+    }
+
+    private function command(array $args): array
+    {
+        $process = proc_open(array_merge([ PHP_BINARY, dirname(__DIR__) . '/bin/bracketsmith' ], $args),
+            [ 0 => [ 'pipe', 'r' ], 1 => [ 'pipe', 'w' ], 2 => [ 'pipe', 'w' ] ], $pipes, $this->directory);
+        fclose($pipes[ 0 ]);
+        $out = stream_get_contents($pipes[ 1 ]);
+        $err = stream_get_contents($pipes[ 2 ]);
+        fclose($pipes[ 1 ]);
+        fclose($pipes[ 2 ]);
+        return [ proc_close($process), $out, $err ];
+    }
+
+    public function test_json_check_and_diff_are_read_only(): void
+    {
+        $source = '<?php return [1];';
+        $path = $this->directory . '/example.php';
+        file_put_contents($path, $source);
+        $before = filemtime($path);
+        [ $code, $out, $err ] = $this->command([ '--check', '--diff', '--output=json', 'example.php' ]);
+        $this->assertSame(2, $code, $err . $out);
+        $r = json_decode($out, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(1, $r[ 'schemaVersion' ]);
+        $this->assertSame('changes_required', $r[ 'status' ]);
+        $this->assertSame([ 'processed' => 1, 'changed' => 1 ], $r[ 'result' ][ 'stats' ]);
+        $this->assertSame('would_change', $r[ 'result' ][ 'files' ][ 0 ][ 'status' ]);
+        $this->assertStringContainsString('-<?php return [1];', $r[ 'result' ][ 'files' ][ 0 ][ 'diff' ]);
+        $this->assertStringContainsString('+<?php return [ 1 ];', $r[ 'result' ][ 'files' ][ 0 ][ 'diff' ]);
+        $this->assertStringContainsString('No newline at end of file', $r[ 'result' ][ 'files' ][ 0 ][ 'diff' ]);
+        $this->assertSame($source, file_get_contents($path));
+        $this->assertSame($before, filemtime($path));
+        $this->assertSame('', $err);
+        [ $code, $out ] = $this->command([ '--diff', 'example.php' ]);
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('+++ b/example.php', $out);
+        $this->assertSame($source, file_get_contents($path));
+    }
+
+    public function test_json_errors_and_actual_write(): void
+    {
+        [ $code, $out, $err ] = $this->command([ '--unknown', '--output=json' ]);
+        $this->assertSame(1, $code);
+        $r = json_decode($out, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('INVALID_ARGUMENT', $r[ 'diagnostics' ][ 0 ][ 'code' ]);
+        $this->assertFalse($r[ 'complete' ]);
+        file_put_contents($this->directory . '/example.php', '<?php return [1];');
+        [ $code, $out ] = $this->command([ '--output=json', 'example.php' ]);
+        $this->assertSame(0, $code);
+        $r = json_decode($out, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('changed', $r[ 'result' ][ 'files' ][ 0 ][ 'status' ]);
+        $this->assertArrayNotHasKey('diff', $r[ 'result' ][ 'files' ][ 0 ]);
+        $this->assertSame('<?php return [ 1 ];', file_get_contents($this->directory . '/example.php'));
+    }
+
+    public function test_auxiliary_commands_are_offline_and_init_never_overwrites(): void
+    {
+        [ $code, $out ] = $this->command([ '--init', '--full', '--target-php=7.4', '--output=json' ]);
+        $this->assertSame(0, $code, $out);
+        $path = $this->directory . '/bracketsmith.json';
+        $original = file_get_contents($path);
+        $config = json_decode($original, true);
+        $this->assertSame('full', $config[ 'format' ][ 'mode' ]);
+        $this->assertFalse($config[ 'format' ][ 'allowRisky' ]);
+        $this->assertArrayNotHasKey('include', $config);
+        [ $code ] = $this->command([ '--init' ]);
+        $this->assertSame(1, $code);
+        $this->assertSame($original, file_get_contents($path));
+        file_put_contents($path, 'invalid');
+        [ $code, $out ] = $this->command([ '--list-rules', '--output=json' ]);
+        $this->assertSame(0, $code);
+        $r = json_decode($out, true, 512, JSON_THROW_ON_ERROR);
+        $rules = array_column($r[ 'result' ][ 'rules' ], null, 'name');
+        $this->assertTrue($rules[ 'strict_comparison' ][ 'risky' ]);
+        $this->assertFalse($rules[ 'strict_comparison' ][ 'safe' ]);
+        $this->assertTrue($rules[ 'strict_comparison' ][ 'legacy' ]);
+        [ $code, $out ] = $this->command([ '--list-presets', '--output=json' ]);
+        $this->assertSame(0, $code);
+        $this->assertCount(2, json_decode($out, true)[ 'result' ][ 'presets' ]);
+    }
+
+    public function test_declarative_import_does_not_execute_or_enable_risk(): void
+    {
+        $path = $this->directory . '/fixer.php';
+        file_put_contents($path, '<?php use PhpCsFixer\\Config; return (new Config())->setRules(["single_quote"=>true,"strict_comparison"=>true])->setRiskyAllowed(true);');
+        [ $code, $out ] = $this->command([ '--import-php-cs-fixer=fixer.php', '--output=json' ]);
+        $this->assertSame(0, $code, $out);
+        $r = json_decode($out, true, 512, JSON_THROW_ON_ERROR)[ 'result' ];
+        $this->assertSame([], $r[ 'candidate' ][ 'include' ]);
+        $this->assertFalse($r[ 'candidate' ][ 'format' ][ 'allowRisky' ]);
+        $this->assertFalse($r[ 'candidate' ][ 'format' ][ 'rules' ][ 'strict_comparison' ]);
+        $this->assertTrue($r[ 'candidate' ][ 'format' ][ 'rules' ][ 'single_quote' ]);
+        $this->assertContains('strict_comparison', array_keys($r[ 'disabledRiskyRules' ]));
+        $this->assertFileDoesNotExist($this->directory . '/bracketsmith.json');
+        file_put_contents($path, '<?php file_put_contents("sentinel", "bad"); return (new \\PhpCsFixer\\Config())->setRules([]);');
+        [ $code, $out ] = $this->command([ '--import-php-cs-fixer=fixer.php', '--output=json' ]);
+        $this->assertSame(1, $code);
+        $this->assertFileDoesNotExist($this->directory . '/sentinel');
+        file_put_contents($this->directory . '/pint.json', '{"preset":"laravel","exclude":["vendor"],"rules":{"strict_comparison":true}}');
+        [ $code, $out ] = $this->command([ '--import-pint=pint.json', '--output=json' ]);
+        $this->assertSame(0, $code, $out);
+        $r = json_decode($out, true)[ 'result' ];
+        $this->assertFalse($r[ 'candidate' ][ 'format' ][ 'rules' ][ 'strict_comparison' ]);
+        $this->assertContains('exclude', $r[ 'omissions' ]);
+    }
+
+    public function test_import_literal_options_and_rejects_duplicates_or_unsupported_rules(): void
+    {
+        $path = $this->directory . '/fixer.php';
+        file_put_contents($path, '<?php return (new \PhpCsFixer\Config())->setRules(["array_syntax"=>["syntax"=>"short"]]);');
+        [ $code, $out ] = $this->command([ '--import-php-cs-fixer=fixer.php', '--output=json' ]);
+        $this->assertSame(0, $code, $out);
+        $r = json_decode($out, true)[ 'result' ];
+        $this->assertSame([ 'syntax' => 'short' ], $r[ 'candidate' ][ 'format' ][ 'rules' ][ 'array_syntax' ]);
+        $this->assertSame('pending_engine_validation', $r[ 'validation' ]);
+        foreach ([
+            '{"rules":{"single_quote":false,"single_quote":true}}',
+            '{"rules":{"@PSR12":true}}',
+            '{"rules":{"unknown_fixer":true}}',
+            '{"rules":{"visibility_required":false,"modifier_keywords":true}}',
+            '{"rules":{"array_syntax":{"syntax":"short","syntax":"long"}}}',
+        ] as $input) {
+            file_put_contents($path, $input);
+            [ $code, $out ] = $this->command([ '--import-php-cs-fixer=fixer.php', '--output=json' ]);
+            $this->assertSame(1, $code, $out);
+            $this->assertNull(json_decode($out, true)[ 'result' ][ 'candidate' ]);
+        }
+        file_put_contents($path, '{"rules":{"declare_strict_types":true}}');
+        [ $code, $out ] = $this->command([ '--import-php-cs-fixer=fixer.php', '--output=json' ]);
+        $this->assertSame(0, $code);
+        $this->assertFalse(json_decode($out, true)[ 'result' ][ 'candidate' ][ 'format' ][ 'rules' ][ 'declare_strict_types' ]);
+    }
+
+    public function test_diff_preserves_crlf_and_rejects_unrepresentable_content(): void
+    {
+        $path = $this->directory . '/file with spaces.php';
+        $before = "<?php\r\nreturn [1];\r\n";
+        file_put_contents($path, $before);
+        [ $code, $out ] = $this->command([ '--diff', '--output=json', 'file with spaces.php' ]);
+        $this->assertSame(0, $code);
+        $diff = json_decode($out, true)[ 'result' ][ 'files' ][ 0 ][ 'diff' ];
+        $this->assertStringContainsString('-return [1];' . "\r\n", $diff);
+        $this->assertStringContainsString('+return [ 1 ];' . "\r\n", $diff);
+        $this->assertSame($before, file_get_contents($path));
+        $bad = "<?php return [1]; // \xFF";
+        file_put_contents($path, $bad);
+        [ $code, $out ] = $this->command([ '--diff', '--output=json', 'file with spaces.php' ]);
+        $this->assertSame(1, $code);
+        $this->assertSame('DIFF_UNAVAILABLE', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
+        $this->assertSame($bad, file_get_contents($path));
+    }
+
+    public function test_json_reports_partial_core_failure_and_duplicate_attempts(): void
+    {
+        file_put_contents($this->directory . '/example.php', '<?php return [1];');
+        [ $code, $out ] = $this->command([ '--check', '--output=json', 'example.php', 'missing.php', 'example.php' ]);
+        $this->assertSame(1, $code);
+        $r = json_decode($out, true);
+        $this->assertFalse($r[ 'complete' ]);
+        $this->assertSame([ 'processed' => 2, 'changed' => 2 ], $r[ 'result' ][ 'stats' ]);
+        $this->assertSame([ 1, 2 ], array_column($r[ 'result' ][ 'files' ], 'attempt'));
+        $this->assertSame('PATH_REJECTED', $r[ 'diagnostics' ][ 0 ][ 'code' ]);
+    }
+}

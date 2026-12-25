@@ -7,11 +7,14 @@ final class ConsoleReporter
 {
     public static function log( string $message ) : void
     {
-        echo $message . "\n";
+        if ( ! ( ExecutionReport::active()->json ?? false ) && ! ( ExecutionReport::active()->diff ?? false ) )
+            echo $message . "\n";
     }
 
     public static function error( string $message, bool $stderr ) : void
     {
+        if ( ( ExecutionReport::active()->json ?? false ) || ( ExecutionReport::active()->diff ?? false ) )
+            return;
         if ( $stderr )
             fwrite( STDERR, $message . "\n" );
         else

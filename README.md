@@ -131,6 +131,29 @@ Composer propagates the exit status to GitHub Actions:
   run: composer format:check
 ~~~
 
+## Developer experience
+
+Preview the final changes without writing, inspect the catalog offline, or
+prepare a new configuration:
+
+```bash
+vendor/bin/bracketsmith --full --check --diff
+vendor/bin/bracketsmith --check --output=json
+vendor/bin/bracketsmith --init --full --target-php=8.2
+vendor/bin/bracketsmith --list-presets
+vendor/bin/bracketsmith --list-rules --output=json
+vendor/bin/bracketsmith --import-pint=pint.json
+vendor/bin/bracketsmith --import-php-cs-fixer=.php-cs-fixer.dist.php
+```
+
+Diff is always read-only. JSON output is opt-in, versioned and suitable for
+automation. Initialization never overwrites an existing configuration.
+Imports produce a candidate without executing source configurations or
+changing project files. Review the file selection, disabled risky rules
+and engine-validation warnings before adoption. See the [developer
+experience contracts](docs/developer-experience.md) for supported options,
+report schema, import grammar and limits.
+
 ## ⚙️ Configuration
 
 You can customize which directories and files to process by creating a `bracketsmith.json` file in your project root.

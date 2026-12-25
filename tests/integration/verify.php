@@ -56,6 +56,10 @@ try {
     cli( [ '--help' ], 0 );
     cli( [ '--check' ], 2 );
     cli( [ '--dry-run' ], 0 );
+    $dx = json_decode( cli( [ '--check', '--diff', '--output=json' ], 2 ), true, 512, JSON_THROW_ON_ERROR );
+    verify( 1, $dx[ 'schemaVersion' ], 'JSON schema' );
+    verify( 'would_change', $dx[ 'result' ][ 'files' ][ 0 ][ 'status' ], 'Core preview status' );
+    verify( true, strpos( $dx[ 'result' ][ 'files' ][ 0 ][ 'diff' ], '+<?php return [ 1,2 ];' ) !== false, 'Core diff' );
     verify( $original, file_get_contents( 'app/file.php' ), 'Native preview unchanged' );
 
     if ( $mode === 'core' ) {
@@ -93,6 +97,10 @@ try {
         $permissions = fileperms( 'app/file.php' );
         cli( [ '--dry-run' ], 0 );
         cli( [ '--check' ], 2 );
+        $dx = json_decode( cli( [ '--check', '--diff', '--output=json' ], 2 ), true, 512, JSON_THROW_ON_ERROR );
+        verify( 'full', $dx[ 'result' ][ 'mode' ], 'Full JSON mode' );
+        verify( 'would_change', $dx[ 'result' ][ 'files' ][ 0 ][ 'status' ], 'Full preview status' );
+        verify( true, strpos( $dx[ 'result' ][ 'files' ][ 0 ][ 'diff' ], '+return [ 1, 2 ];' ) !== false, 'Final converged Full diff' );
         clearstatcache();
         verify( $original, file_get_contents( 'app/file.php' ), 'Full preview preserves content' );
         verify( 1000000000, filemtime( 'app/file.php' ), 'Full preview preserves timestamp' );
