@@ -13,9 +13,9 @@ final class DiffRenderer
         if ($original === $output)
             return '';
         foreach ([ $original, $output ] as $text)
-            if (strlen($text) > self::MAX_FILE || !preg_match('//u', $text) || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|\p{Cf}/u', $text))
+            if (strlen($text) > self::MAX_FILE || !preg_match('//u', $text) || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|\r(?!\n)|[\x{0080}-\x{009F}]|\p{Cf}/u', $text))
                 throw new \RuntimeException('Diff cannot safely represent this file.');
-        if (!preg_match('//u', $path) || preg_match('/[\x00-\x1f\x7f]|\p{Cf}/u', $path))
+        if (!preg_match('//u', $path) || preg_match('/\p{Cc}|\p{Cf}/u', $path))
             throw new \RuntimeException('Diff cannot safely represent this path.');
         $a = preg_split('/(?<=\n)/', $original, -1, PREG_SPLIT_NO_EMPTY);
         $b = preg_split('/(?<=\n)/', $output, -1, PREG_SPLIT_NO_EMPTY);

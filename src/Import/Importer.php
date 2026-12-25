@@ -122,6 +122,10 @@ final class Importer
             if (is_link($walk))
                 throw new InvalidArgumentException('Symlink import path.');
         }
+        // Reject junctions/reparse points that realpath resolves differently even
+        // when PHP does not identify them as symbolic links.
+        if (($win ? strcasecmp($walk, $absolute) : strcmp($walk, $absolute)) !== 0)
+            throw new InvalidArgumentException('Non-canonical import path.');
         $before = @lstat($absolute);
         if (!$before || ($before[ 'mode' ] & 0170000) !== 0100000)
             throw new InvalidArgumentException('Invalid file identity.');

@@ -14,9 +14,12 @@ final class Application
     public static function run(array $arguments): int
     {
         $output = [];
+        $diffRequested = false;
         foreach ($arguments as $arg) {
             if ($arg === '--')
                 break;
+            if ($arg === '--diff')
+                $diffRequested = true;
             if (strpos($arg, '--output=') === 0 || $arg === '--output')
                 $output[] = $arg;
         }
@@ -26,7 +29,7 @@ final class Application
             return 1;
         }
         $json = in_array('--output=json', $output, true);
-        $report = new ExecutionReport($json, false);
+        $report = new ExecutionReport($json, $diffRequested);
         $command = 'format';
         try {
             [ $options, $values, $files ] = self::parse($arguments);
@@ -81,14 +84,14 @@ final class Application
                 $report->diagnostic('error', isset($operation) ? 'INVALID_CONFIG' : 'INVALID_ARGUMENT', isset($operation) ? 'Invalid configuration.' : 'Invalid arguments or command combination.');
                 return $report->emit($command, 1, null);
             }
-            fwrite(STDERR, 'BracketSmith: ' . $e->getMessage() . "\n");
+            fwrite(STDERR, 'BracketSmith: ' . self::safeMessage($e->getMessage()) . "\n");
             return 1;
         } catch (\Throwable $e) {
             if ($json || $report->diff) {
                 $report->failure($e);
                 return $report->emit($command, 1, null);
             }
-            fwrite(STDERR, 'BracketSmith: ' . $e->getMessage() . "\n");
+            fwrite(STDERR, 'BracketSmith: ' . self::safeMessage($e->getMessage()) . "\n");
             return 1;
         }
     }
@@ -141,6 +144,13 @@ final class Application
             throw new InvalidArgumentException('Invalid or unsupported target PHP.');
         if (strpos($command, 'import-') === 0 && isset($options[ 'allow-risky' ]) && !isset($values[ 'target-php' ]))
             throw new InvalidArgumentException('Risk authorization requires target PHP.');
+    }
+
+    private static function safeMessage(string $message): string
+    {
+        if (!preg_match('//u', $message) || preg_match('/\p{Cc}|\p{Cf}/u', $message))
+            return 'Invalid or unsafe diagnostic text.';
+        return $message;
     }
 
     private static function help(): void

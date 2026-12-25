@@ -43,7 +43,7 @@ final class ExecutionReport
             $path = substr($path, strlen($root));
         while (substr($path, 0, 2) === './')
             $path = substr($path, 2);
-        if (!preg_match('//u', $path) || preg_match('/[\x00-\x1f\x7f]|\p{Cf}/u', $path))
+        if (!preg_match('//u', $path) || preg_match('/\p{Cc}|\p{Cf}/u', $path))
             return [ 'path' => implode('', array_map(static fn($c) => sprintf('\\x%02X', ord($c)), str_split($path))), 'pathEncoding' => 'escaped-bytes' ];
         return [ 'path' => $path ];
     }
@@ -85,24 +85,26 @@ final class ExecutionReport
     {
         $message = strtolower($error->getMessage());
         $code = 'ENGINE_FAILURE';
-        if ($error instanceof \InvalidArgumentException || $error instanceof \JsonException)
+        if ($error instanceof \BracketSmith\Pipeline\ProcessFailure)
+            $code = $error->diagnostic;
+        elseif ($error instanceof \InvalidArgumentException || $error instanceof \JsonException)
             $code = 'INVALID_CONFIG';
-        elseif ($error instanceof \ParseError || strpos($message, 'parse error') !== false || strpos($message, 'syntax error') !== false)
+        elseif ($error instanceof \ParseError)
             $code = 'INVALID_SYNTAX';
-        elseif (strpos($message, 'requires php-cs-fixer/shim') !== false)
+        elseif (strpos($message, 'full mode requires php-cs-fixer/shim ') === 0)
             $code = strpos(\BracketSmith\Formatter\PhpCsFixerFormatter::availability(), 'unsupported') !== false ? 'ENGINE_INCOMPATIBLE' : 'ENGINE_UNAVAILABLE';
-        elseif (strpos($message, 'executable version') !== false)
+        elseif ($message === 'php-cs-fixer executable version does not match the supported version.')
             $code = 'ENGINE_INCOMPATIBLE';
-        elseif (strpos($message, 'executable is unavailable') !== false)
+        elseif ($message === 'php-cs-fixer executable is unavailable.')
             $code = 'ENGINE_UNAVAILABLE';
-        elseif (strpos($message, 'cycle detected') !== false || strpos($message, 'four passes') !== false)
+        elseif ($message === 'formatting cycle detected.' || $message === 'formatting did not converge within four passes.')
             $code = 'NOT_CONVERGENT';
-        elseif (strpos($message, 'write') !== false || strpos($message, 'replace') !== false || strpos($message, 'rename') !== false)
-            $code = 'FILE_WRITE_FAILED';
-        elseif (strpos($message, 'read') !== false)
-            $code = 'FILE_READ_FAILED';
-        elseif (preg_match('/path|link|outside|protected|regular file|directory|concurrent/', $message))
+        elseif (preg_match('/^(invalid, protected or missing full-mode path:|cannot select file or file has multiple hard links:|file has multiple hard links:|refusing to replace a file with multiple hard links:|file identity changed during processing:|file changed during processing:|not a local file:)/', $message))
             $code = 'PATH_REJECTED';
+        elseif (preg_match('/^(cannot replace file:|cannot replace original file:|cannot create a temporary file beside:|cannot write complete temporary file for:|cannot preserve file (?:owner|group|permissions):|cannot write staged file\.)/', $message))
+            $code = 'FILE_WRITE_FAILED';
+        elseif (preg_match('/^(cannot read file:|cannot read staged output\.)/', $message))
+            $code = 'FILE_READ_FAILED';
         $this->diagnostic('error', $code, str_replace('_', ' ', ucfirst(strtolower($code))) . '.', $path);
     }
 

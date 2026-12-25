@@ -43,7 +43,7 @@ final class Process
             $output = stream_get_contents( $stdout );
             $error = stream_get_contents( $stderr );
             if ( $exit !== 0 )
-                throw new RuntimeException( 'External PHP process failed (' . $exit . '): ' . trim( $error . "\n" . $output ) );
+                throw new ProcessFailure( 'External PHP process failed (' . $exit . '): ' . trim( $error . "\n" . $output ), ( $arguments[ 2 ] ?? '' ) === '-l' ? 'INVALID_SYNTAX' : 'ENGINE_FAILURE' );
             return $output;
         } finally {
             if ( is_resource( $process ) ) {

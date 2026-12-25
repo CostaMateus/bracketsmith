@@ -182,4 +182,51 @@ final class DeveloperExperienceTest extends TestCase
         $this->assertSame([ 1, 2 ], array_column($r[ 'result' ][ 'files' ], 'attempt'));
         $this->assertSame('PATH_REJECTED', $r[ 'diagnostics' ][ 0 ][ 'code' ]);
     }
+
+    public function test_diff_rejects_terminal_control_sequences(): void
+    {
+        $path = $this->directory . '/example.php';
+        foreach ([ "\rOVERWRITE", "\xC2\x9B" . "31m" ] as $control) {
+            $original = "<?php return [1]; /* " . $control . " */";
+            file_put_contents($path, $original);
+            [ $code, $out, $err ] = $this->command([ '--diff', 'example.php' ]);
+            $this->assertSame(1, $code, $out . $err);
+            $this->assertStringNotContainsString($control, $out . $err);
+            [ $code, $out ] = $this->command([ '--diff', '--output=json', 'example.php' ]);
+            $this->assertSame(1, $code);
+            $this->assertSame('DIFF_UNAVAILABLE', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
+            $this->assertSame($original, file_get_contents($path));
+        }
+    }
+
+    public function test_import_refuses_symlinks_and_parent_traversal(): void
+    {
+        $source = $this->directory . '/source.json';
+        file_put_contents($source, '{"rules":{"single_quote":true}}');
+        [ $code ] = $this->command([ '--import-php-cs-fixer=../' . basename($this->directory) . '/source.json' ]);
+        $this->assertSame(1, $code);
+        if (@symlink('source.json', $this->directory . '/alias.json')) {
+            [ $code, $out ] = $this->command([ '--import-php-cs-fixer=alias.json', '--output=json' ]);
+            $this->assertSame(1, $code);
+            $this->assertSame('PATH_REJECTED', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
+        }
+    }
+
+    public function test_diagnostic_classification_does_not_depend_on_file_name(): void
+    {
+        $report = new \BracketSmith\Reporting\ExecutionReport(true, false);
+        $report->failure(new \RuntimeException('Invalid, protected or missing full-mode path: write.php'));
+        ob_start();
+        $report->emit('format', 1, null);
+        $out = ob_get_clean();
+        $this->assertSame('PATH_REJECTED', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
+    }
+
+    public function test_diff_argument_errors_never_emit_ansi_controls(): void
+    {
+        $unsafe = "--unknown\x1b[2J";
+        [ $code, $out, $err ] = $this->command([ '--diff', $unsafe ]);
+        $this->assertSame(1, $code);
+        $this->assertStringNotContainsString("\x1b", $out . $err);
+    }
 }
