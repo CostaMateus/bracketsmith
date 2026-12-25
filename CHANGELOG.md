@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 0.6.0 (unreleased)
+
+- Add read-only unified diffs and versioned JSON reporting without changing default formatting behavior or exit codes.
+- Add offline preset and rule catalog inspection, exclusive configuration initialization, and explicit safe migration from supported Pint and PHP CS Fixer configurations.
+- Keep PHP configuration imports strictly declarative: no execution, file selection translation, automatic installation, or source writes.
+- Complete risk metadata for seven previously disabled catalog rules; their preset values remain unchanged. Explicit overrides now require the same risk authorization and target guard as other risky rules.
+- Expand CLI, importer, consumer and regression checks while preserving the pinned optional engine.
+
+## 0.5.0 - 2026-12-24
 
 - Preserve dependency-free core formatting as the default and add opt-in full formatting through the pinned PHP CS Fixer shim.
 - Add versioned conservative and legacy presets, explicit risk authorization and minimum target PHP guards.

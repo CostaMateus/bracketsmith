@@ -56,3 +56,13 @@ Risk authorization is not a semantic-equivalence guarantee. In particular, repla
 ## Catalog
 
 The complete versioned catalog, including deliberately disabled rules and option objects, is the JSON file linked above; the [risk classification](../resources/risky-rules.json) is versioned alongside it. Only these names are customizable. The conservative profile disables risky rules before project overrides are applied.
+
+
+## Additional explicitly disabled risky rules
+
+The following catalog rules were already disabled in both presets:
+`declare_strict_types`, `final_class`, `final_internal_class`,
+`phpdoc_to_param_type`, `phpdoc_to_property_type`, `phpdoc_to_return_type`
+and `psr_autoloading`. They are classified as risky by the pinned engine.
+Their default values are unchanged; explicitly enabling them requires risk
+authorization and an explicit compatible target, like the other risky rules.
