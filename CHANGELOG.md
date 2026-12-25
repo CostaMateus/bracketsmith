@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (unreleased)
+## 0.6.0 - 2026-12-25
 
 - Add read-only unified diffs and versioned JSON reporting without changing default formatting behavior or exit codes.
 - Add offline preset and rule catalog inspection, exclusive configuration initialization, and explicit safe migration from supported Pint and PHP CS Fixer configurations.
