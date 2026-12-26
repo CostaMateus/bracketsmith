@@ -72,7 +72,7 @@ There are no source bytes, credentials, raw environment values, commands or
 PHP configuration in a proof. Unix verifies ownership, no redirected path
 components, private 0700 namespace directories, regular 0600 single-link files;
 Windows requires native NTFS ACL, reparse and hard-link checks using installed
-Windows PowerShell and system utilities. If native proof cannot be obtained
+Windows PowerShell and Win32 file-handle metadata. If native proof cannot be obtained
 the cache is bypassed; no weaker fallback is trusted. An unsafe location
 (including within the project) is rejected.
 

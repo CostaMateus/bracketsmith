@@ -17,8 +17,8 @@ final class WindowsCacheTrust
         if ( !$binary || !is_file( $binary ) )
             throw new ProcessFailure( 'Cache storage is unavailable.', 'CACHE_UNAVAILABLE' );
         try {
-            $result = trim( Process::run( [ $binary, '-NoLogo', '-NoProfile', '-NonInteractive',
-                '-File', dirname( __DIR__, 2 ) . '/resources/cache-trust.ps1', '-Path', $path, '-Base', $base, '-Operation', $operation ],
+            $result = trim( Process::run( [ $binary, '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned',
+                '-File', dirname( __DIR__, 2 ) . '/resources/cache-trust.ps1', '-Path', $path, '-Base', $base, '-Project', getcwd(), '-Operation', $operation ],
                 sys_get_temp_dir(), 20, null, true ) );
             if ( $result === 'safe' )
                 return true;

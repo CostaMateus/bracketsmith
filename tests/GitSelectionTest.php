@@ -12,6 +12,7 @@ final class GitSelectionTest extends TestCase
     {
         $root = sys_get_temp_dir() . '/bsm-git-' . bin2hex( random_bytes( 8 ) );
         mkdir( $root );
+        $root = realpath( $root );
         try {
             try {
                 Process::run( [ 'git', '--version' ], $root );
@@ -32,8 +33,15 @@ final class GitSelectionTest extends TestCase
             $this->assertSame( $index, file_get_contents( $root . '/.git/index' ) );
         } finally {
             $iterator = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::CHILD_FIRST );
-            foreach ( $iterator as $item )
-                $item->isDir() && !$item->isLink() ? rmdir( $item->getPathname() ) : unlink( $item->getPathname() );
+            foreach ( $iterator as $item ) {
+                if ( $item->isDir() && !$item->isLink() )
+                    rmdir( $item->getPathname() );
+                else {
+                    if ( DIRECTORY_SEPARATOR === '\\' && !$item->isLink() )
+                        chmod( $item->getPathname(), 0600 );
+                    unlink( $item->getPathname() );
+                }
+            }
             rmdir( $root );
         }
     }

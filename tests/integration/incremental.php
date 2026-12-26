@@ -59,8 +59,15 @@ function removeTree( string $path ) : void
 {
     if ( !is_dir( $path ) || is_link( $path ) )
         return;
-    foreach ( new FilesystemIterator( $path, FilesystemIterator::SKIP_DOTS ) as $item )
-        $item->isDir() && !$item->isLink() ? removeTree( $item->getPathname() ) : unlink( $item->getPathname() );
+    foreach ( new FilesystemIterator( $path, FilesystemIterator::SKIP_DOTS ) as $item ) {
+        if ( $item->isDir() && !$item->isLink() )
+            removeTree( $item->getPathname() );
+        else {
+            if ( DIRECTORY_SEPARATOR === '\\' && !$item->isLink() )
+                chmod( $item->getPathname(), 0600 );
+            unlink( $item->getPathname() );
+        }
+    }
     rmdir( $path );
 }
 
@@ -106,6 +113,23 @@ try {
         expect( false, file_exists( $cache ), 'Disabled cache creates no directory' );
         if ( !is_dir( $cache ) ) mkdir( $cache, 0700 );
         $r = cli( [ '--full', '--cache', 'app/a.php' ], 0 );
+        if ( $windows && $r[ 'result' ][ 'cache' ][ 'status' ] !== 'miss' ) {
+            // Debug only this isolated CI fixture, never consumer diagnostics.
+            $script = dirname( __DIR__, 2 ) . '/resources/cache-trust.ps1';
+            [ $nativeCode, $nativeOut, $nativeErr ] = run( [ getenv( 'SystemRoot' ) . '/System32/WindowsPowerShell/v1.0/powershell.exe',
+                '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', $script,
+                '-Path', $cache . '/bracketsmith/v1', '-Base', $cache, '-Project', getcwd(), '-Operation', 'directory' ] );
+            echo 'Native fixture proof: ' . $nativeCode . ' ' . trim( $nativeOut ) . "\n";
+            echo 'Cache diagnostics: ' . json_encode( $r[ 'diagnostics' ] ) . "\n";
+            require dirname( $proxy, 2 ) . '/autoload.php';
+            try {
+                $format = [ 'mode' => 'full', 'preset' => 'bracketsmith', 'allowRisky' => false, 'rules' => (object) [] ];
+                \BracketSmith\Cache\Fingerprint::context( $format, \BracketSmith\Preset\Presets::resolve( $format ), [], (new \BracketSmith\Formatter\PhpCsFixerFormatter())->fingerprint() );
+                echo "Runtime fingerprint: available\n";
+            } catch ( \Throwable $error ) {
+                echo "Runtime fingerprint: unavailable\n";
+            }
+        }
         expect( [ 'status' => 'miss', 'write' => 'stored' ], $r[ 'result' ][ 'cache' ], 'Cold exact-set proof' );
         $r = cli( [ '--full', '--cache', '--check', 'app/a.php' ], 0 );
         expect( [ 'status' => 'hit', 'write' => 'not_requested' ], $r[ 'result' ][ 'cache' ], 'Warm proof' );
