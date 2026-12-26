@@ -7,6 +7,7 @@ use BracketSmith\Preset\Presets;
 use BracketSmith\Reporting\ExecutionReport;
 use BracketSmith\Import\Importer;
 use BracketSmith\Extension\Catalog;
+use BracketSmith\Extension\SafePath;
 use BracketSmith\Configuration\Configuration;
 
 /** @internal */
@@ -17,7 +18,7 @@ final class Auxiliary
         $catalog = null;
         if (isset($options[ 'with-extensions' ])) {
             $format = Configuration::load(true)[ 'format' ];
-            $catalog = new Catalog(getcwd(), $format[ 'extensions' ] ?? []);
+            $catalog = new Catalog(SafePath::cwd(), $format[ 'extensions' ] ?? []);
             $catalog->validateReferences($format);
         }
         switch ($command) {

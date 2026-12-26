@@ -257,6 +257,24 @@ final class DeveloperExperienceTest extends TestCase
         $this->assertSame(0, $code);
         $this->assertArrayNotHasKey('extensionPresets', json_decode($out, true)[ 'result' ]);
         [ $code, $out ] = $this->command([ '--list-presets', '--with-extensions', '--output=json' ]);
+        if ($code !== 0 && DIRECTORY_SEPARATOR === '\\') {
+            $script = '<?php require ' . var_export(dirname(__DIR__) . '/vendor/autoload.php', true) . ';'
+                . ' $stages = []; try { $root = \BracketSmith\Extension\SafePath::cwd(); $stages[] = "root";'
+                . ' $config = \BracketSmith\Extension\SafePath::file($root,"bracketsmith.json",".json",true); $stages[] = "config-path";'
+                . ' \BracketSmith\Extension\SafePath::read($config,262144,"EXTENSION_INVALID"); $stages[] = "config-read";'
+                . ' $bundle = \BracketSmith\Extension\SafePath::file($root,"bundle.json",".json",true); $stages[] = "bundle-path";'
+                . ' \BracketSmith\Extension\SafePath::read($bundle,262144,"EXTENSION_INVALID"); $stages[] = "bundle-read";'
+                . ' } catch (\Throwable $e) { $stages[] = get_class($e); } echo implode(",", $stages);';
+            $diagnostic = $this->directory . '/diagnostic.php';
+            file_put_contents($diagnostic, $script);
+            $proc = proc_open([ PHP_BINARY, $diagnostic ], [ 0=>[ 'pipe','r' ],1=>[ 'pipe','w' ],2=>[ 'pipe','w' ] ], $pipes, $this->directory);
+            fclose($pipes[ 0 ]);
+            $out .= "\nNative fixture stages: " . stream_get_contents($pipes[ 1 ]);
+            fclose($pipes[ 1 ]);
+            fclose($pipes[ 2 ]);
+            proc_close($proc);
+            unlink($diagnostic);
+        }
         $this->assertSame(0, $code, $out);
         $this->assertSame('team:one', json_decode($out, true)[ 'result' ][ 'extensionPresets' ][ 0 ][ 'name' ]);
         [ $code, $out ] = $this->command([ '--check', '--diff', '--output=json', 'input.php' ]);

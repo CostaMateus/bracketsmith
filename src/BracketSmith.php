@@ -306,7 +306,7 @@ class BracketSmith
                 throw new RuntimeException( "Not a local file: " . $path );
 
             if ($operations)
-                $target = \BracketSmith\Extension\SafePath::file(\BracketSmith\Extension\SafePath::root(getcwd()), $target, '.php');
+                $target = \BracketSmith\Extension\SafePath::file(\BracketSmith\Extension\SafePath::cwd(), $target, '.php');
             $snapshot = null;
             if ($operations)
                 [ $content, $snapshot ] = \BracketSmith\Extension\SafePath::read($target, \BracketSmith\Extension\Catalog::MAX_SOURCE, 'RESOURCE_LIMIT');

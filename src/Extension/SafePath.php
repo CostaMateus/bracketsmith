@@ -15,6 +15,16 @@ final class SafePath
         return self::inspect(preg_match('~^[A-Za-z]:/$~D', $root) ? $root : (rtrim($root, '/') ?: '/'), false);
     }
 
+    /** The operating system's current directory may use an alias (for example Windows 8.3). */
+    public static function cwd(): string
+    {
+        $directory = getcwd();
+        $canonical = $directory === false ? false : realpath($directory);
+        if ($canonical === false)
+            throw new ExtensionFailure('EXTENSION_UNSAFE_PATH');
+        return self::root($canonical);
+    }
+
     private static function normalize(string $path): string
     {
         return DIRECTORY_SEPARATOR === '\\' ? str_replace('\\', '/', $path) : $path;

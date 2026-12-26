@@ -35,7 +35,7 @@ final class Configuration
         $config = new stdClass();
         if ( file_exists( $path ) || is_link( $path ) ) {
             $json = $inspect
-                ? SafePath::read(SafePath::file(SafePath::root(getcwd()), 'bracketsmith.json', '.json', true), Catalog::MAX_BUNDLE, 'EXTENSION_INVALID')[ 0 ]
+                ? SafePath::read(SafePath::file(SafePath::cwd(), 'bracketsmith.json', '.json', true), Catalog::MAX_BUNDLE, 'EXTENSION_INVALID')[ 0 ]
                 : @file_get_contents($path, false, null, 0, Catalog::MAX_BUNDLE + 1);
             if (!$inspect && is_string($json) && strlen($json) > Catalog::MAX_BUNDLE) {
                 if (self::extended(self::$overrides) || ExtensionProbe::declared($path))
@@ -81,7 +81,7 @@ final class Configuration
                 throw new InvalidArgumentException( 'Preset, risk and target PHP options require full mode.' );
 
             if (!$inspect && $extended)
-                $format = (new Catalog(getcwd(), $format[ 'extensions' ] ?? []))->resolve($format);
+                $format = (new Catalog(SafePath::cwd(), $format[ 'extensions' ] ?? []))->resolve($format);
 
             return [
                 'include' => $config->include ?? self::INCLUDE,

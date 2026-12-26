@@ -37,7 +37,7 @@ final class FullPipeline
                 $finder->select( [ $path ] );
                 $snapshot = null;
                 if ($operations) {
-                    $path = SafePath::file(SafePath::root(getcwd()), $path, '.php');
+                    $path = SafePath::file(SafePath::cwd(), $path, '.php');
                     [ $content, $snapshot ] = SafePath::read($path, Catalog::MAX_SOURCE, 'RESOURCE_LIMIT');
                 } else
                     $content = @file_get_contents($path);
