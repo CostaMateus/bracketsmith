@@ -17,9 +17,8 @@ final class GitSelection
         $this->root = $this->normalize( realpath( $root ) ?: $root );
         $this->env = getenv();
         foreach ( array_keys( $this->env ) as $key ) {
-            if ( in_array( strtoupper( $key ), [ 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
-                'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG', 'GIT_CONFIG_COUNT',
-                'GIT_CONFIG_PARAMETERS', 'GIT_EXEC_PATH', 'GIT_NAMESPACE', 'GIT_ATTR_SOURCE' ], true ) )
+            if ( $this->env[ $key ] !== '' && in_array( strtoupper( $key ), [ 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
+                'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_ATTR_SOURCE' ], true ) )
                 $this->fail( 'GIT_REPOSITORY' );
             if ( stripos( $key, 'GIT_' ) === 0 )
                 unset( $this->env[ $key ] );

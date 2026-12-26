@@ -115,6 +115,8 @@ class BracketSmith
             $context->scope( $paths, $optional, $this->exclude );
         if ( $incremental ) {
             try {
+                if ( $full )
+                    Presets::resolve( $this->format );
                 $files_from_cli = ( new GitSelection( getcwd() ) )->select( $paths, $optional, $this->exclude, $context->reference );
                 $context->selection = [ 'strategy' => $context->strategy, 'selected' => count( $files_from_cli ) ];
             } catch ( \Throwable $error ) {

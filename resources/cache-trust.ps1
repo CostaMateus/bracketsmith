@@ -67,7 +67,11 @@ public static class BracketSmithNative {
         if (-not [string]::Equals($resolved.TrimEnd('\'), $Literal.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
             throw 'Identity'
         }
-        $acl = Get-Acl -LiteralPath $Literal
+        # Use the .NET Framework API directly: pwsh hosts can expose a module
+        # search path that is incompatible with Windows PowerShell's Get-Acl.
+        $sections = [Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access
+        if ($File) { $acl = [IO.File]::GetAccessControl($Literal, $sections) }
+        else { $acl = [IO.Directory]::GetAccessControl($Literal, $sections) }
         $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
         if ($null -eq $descriptor.DiscretionaryAcl) { throw 'ACL' }
         $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
