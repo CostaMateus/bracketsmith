@@ -1,0 +1,1 @@
+Temporary file for the Conventional Commits branch protection test. Do not merge.
