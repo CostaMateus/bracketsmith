@@ -118,7 +118,7 @@ try {
             $script = dirname( __DIR__, 2 ) . '/resources/cache-trust.ps1';
             [ $nativeCode, $nativeOut, $nativeErr ] = run( [ getenv( 'SystemRoot' ) . '/System32/WindowsPowerShell/v1.0/powershell.exe',
                 '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', $script,
-                '-Path', $cache . '/bracketsmith/v1', '-Base', $cache, '-Project', getcwd(), '-Operation', 'directory' ] );
+                '-Path', $cache . '/bracketsmith/v1', '-Base', $cache, '-Project', getcwd(), '-Operation', 'directory', '-Diagnostic' ] );
             echo 'Native fixture proof: ' . $nativeCode . ' ' . trim( $nativeOut ) . "\n";
             echo 'Cache diagnostics: ' . json_encode( $r[ 'diagnostics' ] ) . "\n";
             require dirname( $proxy, 2 ) . '/autoload.php';

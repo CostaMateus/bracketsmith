@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory=$true)][string] $Path,
     [Parameter(Mandatory=$true)][string] $Base,
     [Parameter(Mandatory=$true)][string] $Project,
-    [Parameter(Mandatory=$true)][ValidateSet('directory','create','file')][string] $Operation
+    [Parameter(Mandatory=$true)][ValidateSet('directory','create','file')][string] $Operation,
+    [switch] $Diagnostic
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -118,6 +119,11 @@ public static class BracketSmithNative {
     }
     Write-Output 'safe'
 } catch {
+    if ($Diagnostic) {
+        # Only the integration harness invokes this against its own synthetic fixture.
+        Write-Output ('fixture-exception: ' + $_.Exception.GetType().FullName + ': ' + $_.Exception.Message)
+        Write-Output ('fixture-line: ' + $_.InvocationInfo.ScriptLineNumber)
+    }
     $reason = $_.Exception.Message
     if ($reason -notin @('Path','Volume','Identity','Owner','ACL','Lookup','Project')) { $reason = 'Native' }
     Write-Output ('unsafe:' + $reason)
