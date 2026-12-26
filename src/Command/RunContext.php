@@ -34,7 +34,7 @@ final class RunContext
 
     public function scope( array $paths, bool $optional, array $exclude ) : void
     {
-        $this->scope = [ $this->strategy, $paths, $optional, $exclude ];
+        $this->scope = [ $this->strategy, $this->reference, $paths, $optional, $exclude ];
     }
 
     private function warn( string $code ) : void

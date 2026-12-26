@@ -7,7 +7,7 @@ use RuntimeException;
 /** @internal */
 final class Process
 {
-    public static function run( array $arguments, string $directory, int $timeout = 120, ?array $environment = null, bool $bounded = false ) : string
+    public static function run( array $arguments, string $directory, int $timeout = 120, ?array $environment = null, bool $bounded = true ) : string
     {
         if ( ! function_exists( 'proc_open' ) )
             throw new RuntimeException( 'Full mode requires proc_open.' );

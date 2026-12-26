@@ -20,6 +20,11 @@ final class Fingerprint
         if ( PHP_VERSION_ID >= 80600 || ( $format[ 'rules' ] ?? (object) [] ) != (object) [] )
             throw new RuntimeException( 'Cache eligibility is not established for this context.' );
         $package = dirname( __DIR__, 2 );
+        if ( !class_exists( \Composer\InstalledVersions::class ) ||
+            !\Composer\InstalledVersions::isInstalled( 'costamateus/bracketsmith' ) )
+            throw new RuntimeException( 'Cannot identify the installed package version.' );
+        $metadata = [ \Composer\InstalledVersions::getPrettyVersion( 'costamateus/bracketsmith' ),
+            \Composer\InstalledVersions::getReference( 'costamateus/bracketsmith' ), $package ];
         $identity = [];
         foreach ( [ 'src', 'resources' ] as $directory ) {
             $iterator = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $package . '/' . $directory, \FilesystemIterator::SKIP_DOTS ) );
@@ -61,7 +66,7 @@ final class Fingerprint
         ksort( $environment, SORT_STRING );
         $settings = ini_get_all( null, false );
         ksort( $settings, SORT_STRING );
-        return hash( 'sha256', serialize( [ 1, realpath( getcwd() ), $format, $rules, $selection, $identity,
+        return hash( 'sha256', serialize( [ 1, realpath( getcwd() ), $format, $rules, $selection, $metadata, $identity,
             $engine, PHP_VERSION, PHP_BINARY, self::file( PHP_BINARY ), PHP_SAPI, PHP_OS, PHP_INT_SIZE,
             $ini, $extensions, $modules, $settings, $environment ] ) );
     }
