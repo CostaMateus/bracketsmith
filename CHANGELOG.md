@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.8.0)
+## 0.8.0 - 2026-12-26
 
 - feat(extensions): add explicit versioned declarative bundles, shared presets, deterministic inheritance and native whitespace rules.
 - feat(api): expose project-scoped string formatting, file preview, explicit atomic apply and offline catalog inspection.
