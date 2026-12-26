@@ -66,6 +66,10 @@ Optional parameters:
 - `--preset=bracketsmith` / `--preset=bracketsmith-legacy` → select a full-mode preset.
 - `--allow-risky` / `--no-risky` → authorize or prohibit risky rules in full mode.
 - `--target-php=8.4` → declare the minimum target PHP version in full mode.
+- `--dirty` / `--changed-since=REF` → restrict processing to eligible changes in a Git working tree.
+- `--cache` / `--no-cache` → enable or explicitly disable the Full exact-set convergence cache.
+- `--clear-cache` → remove the current project's verified cache record.
+- See [Incremental formatting and cache](docs/incremental-formatting.md) for the contracts, security boundaries and examples.
 - It is possible to pass specific files or directories:
   ```bash
   vendor/bin/bracketsmith app/Models/User.php    # Process single file

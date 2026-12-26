@@ -75,6 +75,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           php tests/integration/verify.php (Join-Path $local 'vendor/bin/bracketsmith') core
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          php tests/integration/incremental.php (Join-Path $local 'vendor/bin/bracketsmith') core
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:COMPOSER_HOME = Join-Path $env:RUNNER_TEMP 'bs-global-core'
           php tests/integration/prepare.php $env:COMPOSER_HOME core
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -111,6 +113,8 @@ jobs:
           composer "--working-dir=$local" audit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           php tests/integration/verify.php (Join-Path $local 'vendor/bin/bracketsmith') full
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          php tests/integration/incremental.php (Join-Path $local 'vendor/bin/bracketsmith') full
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:COMPOSER_HOME = Join-Path $env:RUNNER_TEMP 'bs-global-full'
           php tests/integration/prepare.php $env:COMPOSER_HOME full

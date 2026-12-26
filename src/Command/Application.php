@@ -33,14 +33,14 @@ final class Application
         $command = 'format';
         try {
             [ $options, $values, $files ] = self::parse($arguments);
-            $actions = array_values(array_intersect([ 'init', 'list-presets', 'list-rules', 'import-pint', 'import-php-cs-fixer' ], array_merge(array_keys($options), array_keys($values))));
+            $actions = array_values(array_intersect([ 'init', 'list-presets', 'list-rules', 'import-pint', 'import-php-cs-fixer', 'clear-cache' ], array_merge(array_keys($options), array_keys($values))));
             if (count($actions) > 1)
                 throw new InvalidArgumentException('Conflicting auxiliary commands.');
             if ($actions)
                 $command = $actions[ 0 ];
             $report = new ExecutionReport($json, isset($options[ 'diff' ]));
             if (isset($options[ 'help' ]) || isset($options[ 'version' ])) {
-                if ($actions || $json || isset($options[ 'diff' ]))
+                if ($actions || $json || isset($options[ 'diff' ]) || array_intersect([ 'cache', 'no-cache', 'dirty', 'changed-since' ], array_merge(array_keys($options), array_keys($values))))
                     throw new InvalidArgumentException('Help and version cannot be combined with new commands or JSON output.');
                 if (isset($options[ 'version' ])) {
                     $version = class_exists(\Composer\InstalledVersions::class) && \Composer\InstalledVersions::isInstalled('costamateus/bracketsmith')
@@ -52,7 +52,17 @@ final class Application
             }
             if ($actions) {
                 self::validateAuxiliary($command, $options, $values, $files);
-                $result = Auxiliary::execute($command, $options, $values, $report);
+                if ($command === 'clear-cache') {
+                    try {
+                        $result = [ 'cleared' => (new \BracketSmith\Cache\CacheStore(getcwd()))->clear() ];
+                        if (!$json)
+                            echo $result[ 'cleared' ] ? "Cache cleared.\n" : "No cache record.\n";
+                    } catch (\Throwable $error) {
+                        $report->diagnostic('error', 'CACHE_CLEAR_FAILED', 'Cache could not be safely cleared.');
+                        $result = null;
+                    }
+                } else
+                    $result = Auxiliary::execute($command, $options, $values, $report);
                 return $report->emit($command, $report->hasErrors() ? 1 : 0, $result);
             }
             $overrides = [];
@@ -66,7 +76,10 @@ final class Application
             $check = isset($options[ 'check' ]);
             $dry = isset($options[ 'dry-run' ]) || (isset($options[ 'diff' ]) && !$check);
             $operation = $check ? 'check' : ($dry ? 'dry-run' : 'format');
-            if ($json || isset($options[ 'diff' ]))
+            $incremental = array_intersect([ 'cache', 'no-cache', 'dirty', 'changed-since' ], array_merge(array_keys($options), array_keys($values)));
+            if ($incremental)
+                RunContext::$active = new RunContext($options, $values, $check || $dry);
+            if ($json || isset($options[ 'diff' ]) || $incremental)
                 ExecutionReport::set($report);
             try {
                 $smith = Configuration::withOverrides($overrides, static fn() => new BracketSmith($dry, isset($options[ 'verbose' ])));
@@ -75,9 +88,10 @@ final class Application
                 $code = !$success ? 1 : ($check && $stats[ 'changed' ] > 0 ? 2 : 0);
                 if (!$success && !$report->hasErrors() && ($json || isset($options[ 'diff' ])))
                     $report->diagnostic('error', 'ENGINE_FAILURE', 'Formatting did not complete successfully.');
-                return $report->emit($command, $code, $report->formatting($report->mode, $operation, $stats));
+                return $report->emit($command, $code, $report->formatting($report->mode, $operation, $stats) + (RunContext::$active ? RunContext::$active->metadata() : []));
             } finally {
                 ExecutionReport::set(null);
+                RunContext::$active = null;
             }
         } catch (InvalidArgumentException $e) {
             if ($json || $report->diff) {
@@ -98,8 +112,8 @@ final class Application
 
     private static function parse(array $arguments): array
     {
-        $flags = [ 'dry-run', 'check', 'verbose', 'help', 'version', 'core', 'full', 'allow-risky', 'no-risky', 'diff', 'init', 'list-presets', 'list-rules' ];
-        $scalars = [ 'preset', 'target-php', 'output', 'import-pint', 'import-php-cs-fixer' ];
+        $flags = [ 'dry-run', 'check', 'verbose', 'help', 'version', 'core', 'full', 'allow-risky', 'no-risky', 'diff', 'init', 'list-presets', 'list-rules', 'cache', 'no-cache', 'clear-cache', 'dirty' ];
+        $scalars = [ 'preset', 'target-php', 'output', 'import-pint', 'import-php-cs-fixer', 'changed-since' ];
         $options = $values = $files = [];
         $end = false;
         foreach ($arguments as $arg) {
@@ -124,9 +138,11 @@ final class Application
             else
                 throw new InvalidArgumentException('Unknown option: ' . $arg);
         }
-        foreach ([ [ 'check', 'dry-run' ], [ 'core', 'full' ], [ 'allow-risky', 'no-risky' ], [ 'help', 'version' ] ] as [ $a, $b ])
+        foreach ([ [ 'check', 'dry-run' ], [ 'core', 'full' ], [ 'allow-risky', 'no-risky' ], [ 'help', 'version' ], [ 'cache', 'no-cache' ] ] as [ $a, $b ])
             if (isset($options[ $a ], $options[ $b ]))
                 throw new InvalidArgumentException('--' . $a . ' and --' . $b . ' are mutually exclusive.');
+        if (isset($values[ 'changed-since' ]) && (isset($options[ 'dirty' ]) || !\BracketSmith\Filesystem\GitSelection::validReference($values[ 'changed-since' ])))
+            throw new InvalidArgumentException('Invalid or conflicting Git selection.');
         return [ $options, $values, $files ];
     }
 
@@ -134,6 +150,8 @@ final class Application
     {
         $allowed = $command === 'init' ? [ 'init', 'core', 'full', 'target-php' ] :
             (strpos($command, 'import-') === 0 ? [ $command, 'allow-risky', 'no-risky', 'target-php' ] : [ $command ]);
+        if ($command === 'clear-cache')
+            $allowed[] = 'full';
         $allowed[] = 'output';
         if ($files || array_diff(array_merge(array_keys($options), array_keys($values)), $allowed))
             throw new InvalidArgumentException('Unsupported argument for --' . $command . '.');
@@ -161,6 +179,7 @@ final class Application
         echo "  --preset=bracketsmith|bracketsmith-legacy\n  --allow-risky / --no-risky\n  --target-php=major.minor\n";
         echo "  --diff       Show final differences without writing\n  --output=text|json\n  --init       Create a new configuration\n";
         echo "  --list-presets / --list-rules\n  --import-pint=FILE / --import-php-cs-fixer=FILE\n";
+        echo "  --cache / --no-cache  Opt in/out of Full convergence cache\n  --clear-cache  Remove the current project cache\n  --dirty / --changed-since=REF  Restrict formatting to Git changes\n";
         echo "  --version    Show version and optional engine availability\n  --help       Show this help\n\n";
         echo "Use -- before file names that start with a dash.\n\nIf no files are specified, processes: app/, config/, database/, lang/, routes/\n";
     }

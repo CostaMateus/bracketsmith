@@ -32,6 +32,23 @@ final class FullFileFinder
         return array_values( $this->selected );
     }
 
+    public function scope( string $path ) : string
+    {
+        $real = realpath( $path );
+        $canonical = $real === false ? null : $this->normalize( $real );
+        $relative = $canonical === null ? null : $this->relative( $canonical );
+        if ( $relative === null || $this->hasLink( $path, $canonical ) || $this->protected( $relative, is_dir( $path ) ) )
+            throw new RuntimeException( 'Invalid, protected or missing full-mode path: ' . $path );
+        if ( ! is_dir( $path ) )
+            $this->select( [ $path ] );
+        return $relative;
+    }
+
+    public function excludedCandidate( string $path ) : bool
+    {
+        return $this->protected( $path, false ) || ! preg_match( '/\.php$/D', $path ) || preg_match( '/\.blade\.php$/iD', $path );
+    }
+
     private function normalize( string $path ) : string
     {
         $path = str_replace( '\\', '/', $path );

@@ -10,6 +10,10 @@ use BracketSmith\Reporting\ConsoleReporter;
 use BracketSmith\Reporting\ExecutionReport;
 use BracketSmith\Pipeline\FullPipeline;
 use BracketSmith\Filesystem\FullFileFinder;
+use BracketSmith\Filesystem\GitSelection;
+use BracketSmith\Command\RunContext;
+use BracketSmith\Preset\Presets;
+use BracketSmith\Formatter\PhpCsFixerFormatter;
 
 class BracketSmith
 {
@@ -83,6 +87,8 @@ class BracketSmith
         $this->exclude = $config[ 'exclude' ];
         $this->custom_include = $config[ 'customInclude' ];
         $this->format = $config[ 'format' ];
+        if ( ( RunContext::$active->cache ?? null ) !== null && $this->format[ 'mode' ] !== 'full' )
+            throw new InvalidArgumentException( 'Cache options require full mode.' );
         if ( $report = ExecutionReport::active() )
             $report->mode = $this->format[ 'mode' ];
     }
@@ -101,18 +107,47 @@ class BracketSmith
         $full = $this->format[ 'mode' ] === 'full';
         $this->log( $this->checking ? ( $full ? "Checking PHP formatting..." : "Checking PHP array formatting..." ) : ( $full ? "Processing PHP formatting..." : "🔧 Processing array spacing..." ) );
 
+        $context = RunContext::$active;
+        $incremental = $context && $context->strategy !== null;
+        $paths = $files_from_cli ?: $this->include;
+        $optional = $files_from_cli === [] && !$this->custom_include;
+        if ( $context )
+            $context->scope( $paths, $optional, $this->exclude );
+        if ( $incremental ) {
+            try {
+                if ( $full )
+                    Presets::resolve( $this->format );
+                $files_from_cli = ( new GitSelection( getcwd() ) )->select( $paths, $optional, $this->exclude, $context->reference );
+                $context->selection = [ 'strategy' => $context->strategy, 'selected' => count( $files_from_cli ) ];
+            } catch ( \Throwable $error ) {
+                if ( $report = ExecutionReport::active() )
+                    $report->failure( $error );
+                return false;
+            }
+        }
         if ( $full )
-            $success = $this->processFull( $files_from_cli ?: $this->include, $files_from_cli === [] && ! $this->custom_include );
+            $success = $this->processFull( $incremental ? $files_from_cli : $paths, !$incremental && $optional );
         else
         {
             $success = true;
 
             // If files were passed via CLI, only process them
-            if ( ! empty( $files_from_cli ) )
+            if ( $incremental || ! empty( $files_from_cli ) )
             {
-                foreach ( $files_from_cli as $file )
+                foreach ( $files_from_cli as $file ) {
+                    if ( $incremental ) {
+                        try {
+                            ( new FullFileFinder( getcwd(), $this->exclude ) )->select( [ $file ] );
+                        } catch ( \Throwable $error ) {
+                            if ( $report = ExecutionReport::active() )
+                                $report->failure( $error, $file );
+                            $success = false;
+                            continue;
+                        }
+                    }
                     if ( ! $this->processFile( $file ) )
                         $success = false;
+                }
             }
             else
             {
@@ -228,7 +263,9 @@ class BracketSmith
 
         try
         {
-            $target = realpath( $path );
+            $strict = ( RunContext::$active->strategy ?? null ) !== null;
+            $finder = $strict ? new FullFileFinder( getcwd(), $this->exclude ) : null;
+            $target = $strict ? $finder->select( [ $path ] )[ 0 ][ 'path' ] : realpath( $path );
             if ( $target === false || ! is_file( $target ) )
                 throw new RuntimeException( "Not a local file: " . $path );
 
@@ -237,14 +274,23 @@ class BracketSmith
             if ( $content === false )
                 throw new RuntimeException( "Cannot read file: " . $path );
 
+            $writer = new AtomicFileWriter();
+            $snapshot = $strict ? $writer->verify( $target, $path, $content ) : null;
+            if ( $strict && $snapshot[ 'nlink' ] !== 1 )
+                throw new RuntimeException( 'File has multiple hard links: ' . $path );
             $new_content = ( new \BracketSmith\Formatter\BracketFormatter() )->format( $content );
+
+            if ( $strict ) {
+                $finder->select( [ $path ] );
+                $writer->verify( $target, $path, $content, $snapshot );
+            }
 
             if ( $content !== $new_content )
             {
                 token_get_all( $new_content, TOKEN_PARSE );
                 if ( ! $this->dry_run && ! $this->checking )
                 {
-                    ( new AtomicFileWriter() )->replace( $target, $path, $content, $new_content );
+                    $writer->replace( $target, $path, $content, $new_content, $snapshot );
 
                     $this->verboseLog( "✅ Processed: " . $path );
                 }
@@ -330,6 +376,16 @@ class BracketSmith
                 if ( $report )
                     $report->finish( $activeEntry, ( $this->dry_run || $this->checking ) ? 'would_change' : 'changed', $file[ 'original' ], $file[ 'output' ] );
             }
+            $context = RunContext::$active;
+            if ( $context && ( $context->cache[ 'status' ] ?? null ) === 'miss' && !$this->checking && !$this->dry_run ) {
+                // Verify the final selected set and its bytes before publishing any proof.
+                $selected = $finder->select( $paths, $optional );
+                if ( array_column( $selected, 'path' ) === array_column( $plan, 'path' ) ) {
+                    foreach ( $plan as $file )
+                        $writer->verify( $file[ 'path' ], $file[ 'relative' ], $file[ 'output' ], $file[ 'original' ] === $file[ 'output' ] ? $file[ 'stat' ] : null );
+                    $context->finish( $plan, $this->format, Presets::resolve( $this->format ), new PhpCsFixerFormatter() );
+                }
+            }
             return true;
         }
         catch ( \Throwable $error )
@@ -339,7 +395,7 @@ class BracketSmith
                     $report->finish( $activeEntry, 'failed' );
                 $report->failure( $error, $activePath );
             }
-            if ( ! $report || ( ! $report->json && ! $report->diff ) )
+            if ( ! $report || ( ! $report->json && ! $report->diff && RunContext::$active === null ) )
                 fwrite( STDERR, 'BracketSmith: ' . $error->getMessage() . "\n" );
             return false;
         }

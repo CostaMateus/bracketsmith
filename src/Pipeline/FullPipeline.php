@@ -3,6 +3,7 @@
 namespace BracketSmith\Pipeline;
 
 use BracketSmith\AtomicFileWriter;
+use BracketSmith\Command\RunContext;
 use BracketSmith\Filesystem\FullFileFinder;
 use BracketSmith\Formatter\BracketFormatter;
 use BracketSmith\Formatter\PhpCsFixerFormatter;
@@ -27,6 +28,7 @@ final class FullPipeline
                 throw new RuntimeException( 'Cannot create isolated file directory.' );
             $engine->prepare( $directory, $rules, $format[ 'allowRisky' ], $format[ 'targetPhp' ] ?? null );
             $initial = [];
+            $staged = [];
             $writer = new AtomicFileWriter();
             foreach ( $files as $index => &$file ) {
                 $path = $file[ 'path' ];
@@ -38,35 +40,49 @@ final class FullPipeline
                 if ( $file[ 'stat' ][ 'nlink' ] > 1 )
                     throw new RuntimeException( 'File has multiple hard links: ' . $path );
                 $file[ 'original' ] = $content;
-                // Unique directories preserve basenames without collisions.
-                $folder = $directory . '/files/' . $index;
-                if ( ! mkdir( $folder, 0700 ) )
-                    throw new RuntimeException( 'Cannot prepare staged file.' );
-                $file[ 'staged' ] = $folder . '/' . basename( $path );
-                $this->write( $file[ 'staged' ], $content );
-                $this->lint( $file[ 'staged' ], $directory );
                 $initial[ $index ] = $content;
             }
             unset( $file );
+            $context = RunContext::$active;
+            if ( $context && $context->hit( $files, $format, $rules, $engine ) ) {
+                foreach ( $files as &$file )
+                    $file[ 'output' ] = $file[ 'original' ];
+                unset( $file );
+                return $files;
+            }
             if ( $files === [] ) {
                 // Force engine rule validation even with no selected PHP files.
                 $this->write( $directory . '/files/probe.php', "<?php\n" );
                 $engine->format( $directory );
                 return [];
             }
+            $lint = new SyntaxValidator( $directory );
+            foreach ( $files as $index => &$file ) {
+                // Unique directories preserve basenames without collisions.
+                $folder = $directory . '/files/' . $index;
+                if ( ! mkdir( $folder, 0700 ) )
+                    throw new RuntimeException( 'Cannot prepare staged file.' );
+                $file[ 'staged' ] = $folder . '/' . basename( $file[ 'path' ] );
+                $this->write( $file[ 'staged' ], $file[ 'original' ] );
+                $staged[ $file[ 'staged' ] ] = $file[ 'original' ];
+            }
+            unset( $file );
+            $lint->validate( $staged );
             $native = new BracketFormatter();
-            $final = Convergence::stabilize( $initial, function () use ( $files, $directory, $engine, $native ) {
+            $final = Convergence::stabilize( $initial, function () use ( $files, $directory, $engine, $native, $lint ) {
                 $engine->format( $directory );
                 $next = [];
+                $staged = [];
                 foreach ( $files as $index => $file ) {
                     $content = @file_get_contents( $file[ 'staged' ] );
                     if ( $content === false )
                         throw new RuntimeException( 'Cannot read staged output.' );
                     $content = $native->format( $content );
                     $this->write( $file[ 'staged' ], $content );
-                    $this->lint( $file[ 'staged' ], $directory );
+                    $staged[ $file[ 'staged' ] ] = $content;
                     $next[ $index ] = $content;
                 }
+                $lint->validate( $staged );
                 return $next;
             } );
             $plan = [];
@@ -79,11 +95,6 @@ final class FullPipeline
         } finally {
             $this->remove( $directory );
         }
-    }
-
-    private function lint( string $file, string $directory ) : void
-    {
-        Process::run( [ PHP_BINARY, '-n', '-l', $file ], $directory );
     }
 
     private function write( string $path, string $content ) : void
