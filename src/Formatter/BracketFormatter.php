@@ -51,6 +51,14 @@ final class BracketFormatter
                 continue;
             }
 
+            // Binary-prefixed interpolated strings open with b"/B" and close with ".
+            if ( $token === 'b"' || $token === 'B"' )
+            {
+                $contexts[] = '"';
+                $result .= $token;
+                continue;
+            }
+
             if ( $token === '"' || $token === '`' )
             {
                 if ( end( $contexts ) === $token )
