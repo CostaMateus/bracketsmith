@@ -4,6 +4,10 @@ namespace BracketSmith\Configuration;
 
 use InvalidArgumentException;
 use stdClass;
+use BracketSmith\Extension\Catalog;
+use BracketSmith\Extension\ExtensionFailure;
+use BracketSmith\Extension\SafePath;
+use BracketSmith\Import\StrictJson;
 
 /** @internal */
 final class Configuration
@@ -25,42 +29,73 @@ final class Configuration
         }
     }
 
-    public static function load() : array
+    public static function load(bool $inspect = false) : array
     {
         $path = getcwd() . DIRECTORY_SEPARATOR . 'bracketsmith.json';
         $config = new stdClass();
         if ( file_exists( $path ) || is_link( $path ) ) {
-            $json = @file_get_contents( $path );
+            $json = $inspect
+                ? SafePath::read(SafePath::file(SafePath::cwd(), 'bracketsmith.json', '.json', true), Catalog::MAX_BUNDLE, 'EXTENSION_INVALID')[ 0 ]
+                : @file_get_contents($path, false, null, 0, Catalog::MAX_BUNDLE + 1);
+            if (!$inspect && is_string($json) && strlen($json) > Catalog::MAX_BUNDLE) {
+                if (self::extended(self::$overrides) || ExtensionProbe::declared($path))
+                    throw new ExtensionFailure();
+                // A large configuration without opt-in keeps the prior size contract.
+                $json = @file_get_contents($path);
+            }
             if ( $json === false )
                 throw new InvalidArgumentException( 'Cannot read bracketsmith.json.' );
-            $config = json_decode( $json, false, 512, JSON_THROW_ON_ERROR );
+            $config = StrictJson::decode( $json, $inspect ? 32 : 512, $inspect );
             if ( ! $config instanceof stdClass )
                 throw new InvalidArgumentException( 'bracketsmith.json must contain an object.' );
         }
-        self::keys( (array) $config, [ 'include', 'exclude', 'format' ] );
-        foreach ( [ 'include', 'exclude' ] as $key )
-            if ( property_exists( $config, $key ) )
-                self::paths( $config->$key, $key );
+        $optIn = self::extended(self::$overrides) || (isset($config->format) && $config->format instanceof stdClass && self::extended((array) $config->format));
+        try {
+            self::keys( (array) $config, [ 'include', 'exclude', 'format' ] );
+            foreach ( [ 'include', 'exclude' ] as $key )
+                if ( property_exists( $config, $key ) )
+                    self::paths( $config->$key, $key );
 
-        $format = [];
-        if ( property_exists( $config, 'format' ) ) {
-            if ( ! $config->format instanceof stdClass )
-                throw new InvalidArgumentException( 'format must be an object.' );
-            $format = (array) $config->format;
-            self::keys( $format, [ 'mode', 'preset', 'allowRisky', 'targetPhp', 'rules' ] );
+            $format = [];
+            if ( property_exists( $config, 'format' ) ) {
+                if ( ! $config->format instanceof stdClass )
+                    throw new InvalidArgumentException( 'format must be an object.' );
+                $format = (array) $config->format;
+                self::keys( $format, [ 'mode', 'preset', 'allowRisky', 'targetPhp', 'rules', 'extensions', 'customRules' ] );
+                self::validateFormat( $format );
+            }
+            $declared = self::extended($format);
+            $format = array_replace( [ 'mode' => 'core', 'preset' => 'bracketsmith', 'allowRisky' => false, 'rules' => new stdClass() ], $format, self::$overrides );
             self::validateFormat( $format );
-        }
-        $format = array_replace( [ 'mode' => 'core', 'preset' => 'bracketsmith', 'allowRisky' => false, 'rules' => new stdClass() ], $format, self::$overrides );
-        self::validateFormat( $format );
-        if ( $format[ 'mode' ] === 'core' && array_intersect( array_keys( self::$overrides ), [ 'preset', 'allowRisky', 'targetPhp' ] ) !== [] )
-            throw new InvalidArgumentException( 'Preset, risk and target PHP options require full mode.' );
+            $extended = $declared || self::extended($format);
+            if ($extended && isset($json)) {
+                if (strlen($json) > Catalog::MAX_BUNDLE)
+                    throw new ExtensionFailure();
+                try {
+                    StrictJson::decode($json, 32, true);
+                } catch (\Throwable $error) {
+                    throw new ExtensionFailure();
+                }
+            }
+            if ( $format[ 'mode' ] === 'core' && array_intersect( array_keys( self::$overrides ), [ 'preset', 'allowRisky', 'targetPhp' ] ) !== [] )
+                throw new InvalidArgumentException( 'Preset, risk and target PHP options require full mode.' );
 
-        return [
-            'include' => $config->include ?? self::INCLUDE,
-            'exclude' => $config->exclude ?? self::EXCLUDE,
-            'customInclude' => property_exists( $config, 'include' ),
-            'format' => $format,
-        ];
+            if (!$inspect && $extended)
+                $format = (new Catalog(SafePath::cwd(), $format[ 'extensions' ] ?? []))->resolve($format);
+
+            return [
+                'include' => $config->include ?? self::INCLUDE,
+                'exclude' => $config->exclude ?? self::EXCLUDE,
+                'customInclude' => property_exists( $config, 'include' ),
+                'format' => $format,
+            ];
+        } catch (ExtensionFailure $error) {
+            throw $error;
+        } catch (\Throwable $error) {
+            if ($optIn || $inspect)
+                throw new ExtensionFailure('INVALID_CONFIG');
+            throw $error;
+        }
     }
 
     public static function paths( $paths, string $key ) : void
@@ -79,7 +114,49 @@ final class Configuration
             throw new InvalidArgumentException( 'Unknown configuration keys: ' . implode( ', ', $unknown ) );
     }
 
-    private static function validateFormat( array $format ) : void
+    public static function extended(array $format): bool
+    {
+        return array_key_exists('extensions', $format) || array_key_exists('customRules', $format) ||
+            (isset($format[ 'preset' ]) && is_string($format[ 'preset' ]) && Catalog::id($format[ 'preset' ]));
+    }
+
+    public static function explicit(string $root, array $options): array
+    {
+        self::keys($options, [ 'mode', 'preset', 'allowRisky', 'targetPhp', 'rules', 'extensions', 'customRules' ]);
+        $budget = Catalog::MAX_BUNDLE;
+        self::jsonValue((object) $options, 1, $budget);
+        if (strlen(json_encode((object) $options, JSON_THROW_ON_ERROR)) > Catalog::MAX_BUNDLE)
+            throw new ExtensionFailure();
+        self::validateFormat($options);
+        if (($options[ 'mode' ] ?? 'core') === 'core' && array_intersect(array_keys($options), [ 'preset', 'allowRisky', 'targetPhp', 'rules' ]))
+            throw new ExtensionFailure('INVALID_CONFIG');
+        $format = array_replace([ 'mode' => 'core', 'preset' => 'bracketsmith', 'allowRisky' => false, 'rules' => new stdClass() ], $options);
+        return (new Catalog($root, $format[ 'extensions' ] ?? []))->resolve($format);
+    }
+
+    private static function jsonValue($value, int $depth, int &$budget): void
+    {
+        if ($depth > 32 || --$budget < 0)
+            throw new ExtensionFailure();
+        if (is_object($value) || is_array($value)) {
+            if ((is_object($value) && get_class($value) !== stdClass::class) ||
+                (is_array($value) && $value !== array_values($value)))
+                throw new ExtensionFailure();
+            foreach ($value as $key => $child) {
+                $budget -= strlen((string) $key);
+                if (!preg_match('//u', (string) $key))
+                    throw new ExtensionFailure();
+                self::jsonValue($child, $depth + 1, $budget);
+            }
+        } elseif (is_string($value)) {
+            $budget -= strlen($value);
+            if ($budget < 0 || !preg_match('//u', $value))
+                throw new ExtensionFailure();
+        } elseif (!is_null($value) && !is_bool($value) && !is_int($value) && !(is_float($value) && is_finite($value)))
+            throw new ExtensionFailure();
+    }
+
+    public static function validateFormat( array $format ) : void
     {
         foreach ( $format as $key => $value ) {
             switch ( $key ) {
@@ -88,7 +165,7 @@ final class Configuration
                         throw new InvalidArgumentException( 'format.mode must be core or full.' );
                     break;
                 case 'preset':
-                    if ( ! in_array( $value, [ 'bracketsmith', 'bracketsmith-legacy' ], true ) )
+                    if ( ! is_string($value) || (!in_array( $value, [ 'bracketsmith', 'bracketsmith-legacy' ], true ) && !Catalog::id($value)) )
                         throw new InvalidArgumentException( 'Unknown format.preset.' );
                     break;
                 case 'allowRisky':
@@ -98,6 +175,20 @@ final class Configuration
                 case 'targetPhp':
                     if ( ! is_string( $value ) || ! preg_match( '/^(7\.4|8\.[0-6])$/D', $value ) )
                         throw new InvalidArgumentException( 'format.targetPhp must be a supported major.minor version.' );
+                    break;
+                case 'extensions':
+                    if (!is_array($value) || $value !== array_values($value) || count($value) > 16)
+                        throw new ExtensionFailure();
+                    foreach ($value as $path)
+                        if (!is_string($path))
+                            throw new ExtensionFailure();
+                    break;
+                case 'customRules':
+                    if (!$value instanceof stdClass)
+                        throw new ExtensionFailure();
+                    foreach ($value as $id => $active)
+                        if (!Catalog::id($id) || !is_bool($active))
+                            throw new ExtensionFailure();
                     break;
                 case 'rules':
                     if ( ! $value instanceof stdClass )

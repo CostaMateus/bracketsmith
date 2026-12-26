@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (0.8.0)
+
+- feat(extensions): add explicit versioned declarative bundles, shared presets, deterministic inheritance and native whitespace rules.
+- feat(api): expose project-scoped string formatting, file preview, explicit atomic apply and offline catalog inspection.
+- feat(cli): add opt-in extended catalog output and extension metadata without changing legacy JSON schema.
+- fix(security): reject ambiguous duplicate configuration members and unsafe extension paths; keep extended contexts ineligible for persistent cache.
+- test(portability): add exact-byte portable fixtures and consumer-level extensibility checks.
+
 ## 0.7.1 - 2026-12-26
 
 - fix(full): bound PHP subprocess memory and report exhaustion as an operational failure.

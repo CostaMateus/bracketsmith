@@ -222,6 +222,38 @@ PHP
         }
         verify( $tempBefore, glob( sys_get_temp_dir() . '/bracketsmith-full-*' ) ?: [], 'All isolated work directories removed' );
     }
+    // New contracts through the installed package and its Composer autoloader.
+    require_once dirname($binary, 2) . '/autoload.php';
+    file_put_contents('bundle.json', '{"schemaVersion":1,"namespace":"team","presets":{"standard":{"extends":["bracketsmith"],"customRules":{"team:comma":true}}},"customRules":{"comma":{"operation":"space_after_comma","spaces":1}}}');
+    file_put_contents('app/file.php', $original);
+    $options = [ 'extensions' => [ 'bundle.json' ] ];
+    if ($mode === 'full')
+        $options += [ 'mode' => 'full', 'preset' => 'team:standard' ];
+    else
+        $options[ 'customRules' ] = (object) [ 'team:comma' => true ];
+    file_put_contents('bracketsmith.json', json_encode([ 'format' => $options ], JSON_THROW_ON_ERROR));
+    $formatter = new \BracketSmith\Api\Formatter(realpath($root));
+    $catalog = $formatter->listPresets([ 'bundle.json' ]);
+    verify('team:standard', $catalog[ 'extensionPresets' ][ 0 ][ 'name' ], 'Installed API catalog');
+    $preview = $formatter->formatFile('app/file.php', $options);
+    verify(0, $preview->getExitCode(), 'Installed API preview ' . json_encode($preview->getDiagnostics()));
+    verify(false, $preview->getWritten(), 'Installed API preview no write');
+    verify($original, file_get_contents('app/file.php'), 'Installed API preview original retained');
+    $direct = $formatter->formatString($original, $options, 'file.php');
+    verify($preview->getOutput(), $direct->getOutput(), 'API string/file bytes');
+    $listed = json_decode(cli([ '--list-presets', '--with-extensions', '--output=json' ], 0), true, 32, JSON_THROW_ON_ERROR);
+    verify($catalog, $listed[ 'result' ], 'CLI and API catalogs agree');
+    $r = json_decode(cli([ '--output=json', 'app/file.php' ], 0), true, 32, JSON_THROW_ON_ERROR);
+    verify([ 'team:comma' ], $r[ 'result' ][ 'extensions' ][ 'customRules' ], 'CLI extension report');
+    verify($preview->getOutput(), file_get_contents('app/file.php'), 'CLI and API final bytes');
+    cli([ '--check', 'app/file.php' ], 0);
+    verify('unchanged', $formatter->formatFile('app/file.php', $options)->getStatus(), 'API is idempotent');
+    file_put_contents('app/file.php', $original);
+    verify(true, $formatter->applyFile('app/file.php', $options)->getWritten(), 'Explicit API write');
+    verify($preview->getOutput(), file_get_contents('app/file.php'), 'API final write bytes');
+    file_put_contents('bundle.json', '{"schemaVersion":1,"namespace":"team","presets":{"x":{"extends":["team:x"]}}}');
+    cli([ '--list-rules', '--with-extensions', '--output=json' ], 1);
+    verify(0, $formatter->listRules()[ 'customRules' ] ? 1 : 0, 'Explicit catalog does not load project configuration');
     echo "Consumer $mode: $checks checks passed.\n";
 } finally {
     chdir( $cwd );

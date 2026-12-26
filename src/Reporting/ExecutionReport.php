@@ -9,6 +9,7 @@ final class ExecutionReport
     public bool $json;
     public string $mode = 'core';
     public bool $diff;
+    public ?array $extensions = null;
     private array $files = [];
     private array $attempts = [];
     private array $diagnostics = [];
@@ -83,9 +84,15 @@ final class ExecutionReport
 
     public function failure(\Throwable $error, ?string $path = null): void
     {
+        $code = self::failureCode($error);
+        $this->diagnostic('error', $code, str_replace('_', ' ', ucfirst(strtolower($code))) . '.', $path);
+    }
+
+    public static function failureCode(\Throwable $error): string
+    {
         $message = strtolower($error->getMessage());
         $code = 'ENGINE_FAILURE';
-        if ($error instanceof \BracketSmith\Pipeline\ProcessFailure)
+        if ($error instanceof \BracketSmith\Pipeline\ProcessFailure || $error instanceof \BracketSmith\Extension\ExtensionFailure)
             $code = $error->diagnostic;
         elseif ($error instanceof \InvalidArgumentException || $error instanceof \JsonException)
             $code = 'INVALID_CONFIG';
@@ -105,7 +112,7 @@ final class ExecutionReport
             $code = 'FILE_WRITE_FAILED';
         elseif (preg_match('/^(cannot read file:|cannot read staged output\.)/', $message))
             $code = 'FILE_READ_FAILED';
-        $this->diagnostic('error', $code, str_replace('_', ' ', ucfirst(strtolower($code))) . '.', $path);
+        return $code;
     }
 
     public function hasErrors(): bool
@@ -120,7 +127,7 @@ final class ExecutionReport
     {
         $files = $this->files;
         usort($files, static fn($a, $b) => strcmp($a[ 'path' ], $b[ 'path' ]) ?: $a[ 'attempt' ] <=> $b[ 'attempt' ]);
-        return [ 'mode' => $mode, 'operation' => $operation, 'stats' => $stats, 'files' => $files ];
+        return [ 'mode' => $mode, 'operation' => $operation, 'stats' => $stats, 'files' => $files ] + ($this->extensions === null ? [] : [ 'extensions' => $this->extensions ]);
     }
 
     public function emit(string $command, int $code, ?array $result): int

@@ -5,13 +5,13 @@ namespace BracketSmith\Import;
 /** @internal */
 final class StrictJson
 {
-    public static function decode(string $source)
+    public static function decode(string $source, int $depth = 64, bool $strictNumbers = false)
     {
-        $value = json_decode($source, false, 64, JSON_THROW_ON_ERROR);
+        $value = json_decode($source, false, $depth, JSON_THROW_ON_ERROR);
         // json_decode accepts duplicate member names. Walk the validated grammar
         // without regex backtracking or reinterpreting the values.
         $offset = 0;
-        self::walk($source, $offset);
+        self::walk($source, $offset, $strictNumbers);
         return $value;
     }
 
@@ -34,7 +34,7 @@ final class StrictJson
         throw new \InvalidArgumentException('Invalid JSON string.');
     }
 
-    private static function walk(string $source, int &$offset): void
+    private static function walk(string $source, int &$offset, bool $strictNumbers): void
     {
         $token = self::next($source, $offset);
         if ($token === '{') {
@@ -52,7 +52,7 @@ final class StrictJson
                 $seen[ "\0" . $key ] = true;
                 self::next($source, $offset);
                 $offset++; // colon
-                self::walk($source, $offset);
+                self::walk($source, $offset, $strictNumbers);
                 $delimiter = self::next($source, $offset);
                 $offset++;
             } while ($delimiter === ',');
@@ -63,13 +63,21 @@ final class StrictJson
                 return;
             }
             do {
-                self::walk($source, $offset);
+                self::walk($source, $offset, $strictNumbers);
                 $delimiter = self::next($source, $offset);
                 $offset++;
             } while ($delimiter === ',');
         } elseif ($token === '"')
             self::quoted($source, $offset);
-        else
-            $offset += strcspn($source, " \t\r\n,]}", $offset);
+        else {
+            $length = strcspn($source, " \t\r\n,]}", $offset);
+            if ($strictNumbers && ($token === '-' || ($token >= '0' && $token <= '9'))) {
+                $literal = substr($source, $offset, $length);
+                $number = json_decode($literal, true, 32, JSON_THROW_ON_ERROR);
+                if (is_float($number) && (!is_finite($number) || strpbrk($literal, '.eE') === false || ($number == 0.0 && preg_match('/[1-9]/', preg_split('/[eE]/', $literal, 2)[ 0 ]))))
+                    throw new \InvalidArgumentException('Unrepresentable JSON number.');
+            }
+            $offset += $length;
+        }
     }
 }

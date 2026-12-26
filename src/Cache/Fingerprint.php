@@ -17,7 +17,7 @@ final class Fingerprint
 
     public static function context( array $format, array $rules, array $selection, array $engine ) : string
     {
-        if ( PHP_VERSION_ID >= 80600 || ( $format[ 'rules' ] ?? (object) [] ) != (object) [] )
+        if ( isset($format[ '_extensionMeta' ]) || PHP_VERSION_ID >= 80600 || ( $format[ 'rules' ] ?? (object) [] ) != (object) [] )
             throw new RuntimeException( 'Cache eligibility is not established for this context.' );
         $package = dirname( __DIR__, 2 );
         if ( !class_exists( \Composer\InstalledVersions::class ) ||

@@ -285,3 +285,7 @@ exclusions using disposable files. They never format an existing application.
 ## 📄 License
 
 MIT © [Mateus Costa](https://github.com/costamateus)
+
+## Declarative extensions and PHP API
+
+Version 0.8 introduces explicit shared JSON presets, narrowly scoped native custom rules and a public PHP formatting API. Core stays the default, and extensions are never discovered automatically. See the [extension contract](docs/extensibility.md) and [public API](docs/api.md).

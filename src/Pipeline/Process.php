@@ -18,8 +18,8 @@ final class Process
         $lint = $isolated && ( $arguments[ 2 ] ?? '' ) === '-l';
         if ( $isPhp )
             array_splice( $arguments, $isolated ? 2 : 1, 0, [ '-d', 'memory_limit=' . ( $isolated ? '128M' : '512M' ) ] );
-        $stdout = tmpfile();
-        $stderr = tmpfile();
+        $stdout = @tmpfile();
+        $stderr = @tmpfile();
         if ( $stdout === false || $stderr === false ) {
             if ( is_resource( $stdout ) ) fclose( $stdout );
             if ( is_resource( $stderr ) ) fclose( $stderr );

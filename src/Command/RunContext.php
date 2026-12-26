@@ -44,8 +44,18 @@ final class RunContext
             $report->diagnostic( 'warning', $code, str_replace( '_', ' ', ucfirst( strtolower( $code ) ) ) . '.' );
     }
 
+    public function bypassExtensions(): void
+    {
+        if ($this->cache !== null && $this->cache[ 'status' ] !== 'disabled') {
+            $this->cache = [ 'status' => 'bypassed', 'write' => 'skipped' ];
+            $this->warn('CACHE_UNAVAILABLE');
+        }
+    }
+
     public function hit( array $plan, array $format, array $rules, PhpCsFixerFormatter $engine ) : bool
     {
+        if (isset($format[ '_extensionMeta' ]))
+            return false;
         if ( $this->cache === null || $this->cache[ 'status' ] === 'disabled' || !$plan )
             return false;
         try {
