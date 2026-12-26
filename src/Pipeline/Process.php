@@ -7,7 +7,7 @@ use RuntimeException;
 /** @internal */
 final class Process
 {
-    public static function run( array $arguments, string $directory, int $timeout = 120 ) : string
+    public static function run( array $arguments, string $directory, int $timeout = 120, ?array $environment = null, bool $bounded = false ) : string
     {
         if ( ! function_exists( 'proc_open' ) )
             throw new RuntimeException( 'Full mode requires proc_open.' );
@@ -20,13 +20,15 @@ final class Process
         }
         $process = null;
         try {
-            $process = @proc_open( $arguments, [ 0 => [ 'pipe', 'r' ], 1 => $stdout, 2 => $stderr ], $pipes, $directory, null, [ 'bypass_shell' => true ] );
+            $process = @proc_open( $arguments, [ 0 => [ 'pipe', 'r' ], 1 => $stdout, 2 => $stderr ], $pipes, $directory, $environment, [ 'bypass_shell' => true ] );
             if ( ! is_resource( $process ) )
                 throw new RuntimeException( 'Cannot start external PHP process.' );
             fclose( $pipes[ 0 ] );
             $start = microtime( true );
             do {
                 $status = proc_get_status( $process );
+                if ( $bounded && ( fstat( $stdout )[ 'size' ] + fstat( $stderr )[ 'size' ] > 16777216 ) )
+                    throw new RuntimeException( 'External process output limit exceeded.' );
                 if ( ! $status[ 'running' ] )
                     break;
                 if ( microtime( true ) - $start >= $timeout ) {
