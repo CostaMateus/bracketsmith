@@ -68,7 +68,7 @@ final class Presets
         foreach ( $format[ 'rules' ] as $name => $rule ) {
             if ( ! array_key_exists( $name, $rules ) )
                 throw new InvalidArgumentException( 'Unknown preset rule: ' . $name );
-            $rules[ $name ] = is_object( $rule ) ? json_decode( json_encode( $rule, JSON_THROW_ON_ERROR ), true, 512, JSON_THROW_ON_ERROR ) : $rule;
+            $rules[ $name ] = !isset($format[ '_extensionMeta' ]) && is_object( $rule ) ? json_decode( json_encode( $rule, JSON_THROW_ON_ERROR ), true, 512, JSON_THROW_ON_ERROR ) : $rule;
         }
         $runtime = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
         $target = $format[ 'targetPhp' ] ?? null;
