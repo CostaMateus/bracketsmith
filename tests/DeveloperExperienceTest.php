@@ -33,6 +33,23 @@ final class DeveloperExperienceTest extends TestCase
         return [ proc_close($process), $out, $err ];
     }
 
+    public function test_git_selection_requires_repository(): void
+    {
+        [ $code, $out ] = $this->command([ '--dirty', '--output=json' ]);
+        $this->assertSame(1, $code);
+        $this->assertSame('GIT_REPOSITORY', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
+    }
+
+    public function test_incremental_option_combinations_are_rejected_before_work(): void
+    {
+        foreach ([ [ '--cache' ], [ '--full', '--cache', '--no-cache' ], [ '--dirty', '--changed-since=HEAD' ],
+            [ '--changed-since=' ], [ '--changed-since=--help' ], [ '--help', '--dirty' ], [ '--clear-cache', '--check' ] ] as $args) {
+            [ $code, $out ] = $this->command(array_merge($args, [ '--output=json' ]));
+            $this->assertSame(1, $code, $out);
+            $this->assertSame('error', json_decode($out, true)[ 'status' ]);
+        }
+    }
+
     public function test_json_check_and_diff_are_read_only(): void
     {
         $source = '<?php return [1];';

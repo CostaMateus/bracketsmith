@@ -10,6 +10,10 @@ use BracketSmith\Reporting\ConsoleReporter;
 use BracketSmith\Reporting\ExecutionReport;
 use BracketSmith\Pipeline\FullPipeline;
 use BracketSmith\Filesystem\FullFileFinder;
+use BracketSmith\Filesystem\GitSelection;
+use BracketSmith\Command\RunContext;
+use BracketSmith\Preset\Presets;
+use BracketSmith\Formatter\PhpCsFixerFormatter;
 
 class BracketSmith
 {
@@ -83,6 +87,8 @@ class BracketSmith
         $this->exclude = $config[ 'exclude' ];
         $this->custom_include = $config[ 'customInclude' ];
         $this->format = $config[ 'format' ];
+        if ( ( RunContext::$active->cache ?? null ) !== null && $this->format[ 'mode' ] !== 'full' )
+            throw new InvalidArgumentException( 'Cache options require full mode.' );
         if ( $report = ExecutionReport::active() )
             $report->mode = $this->format[ 'mode' ];
     }
@@ -101,18 +107,45 @@ class BracketSmith
         $full = $this->format[ 'mode' ] === 'full';
         $this->log( $this->checking ? ( $full ? "Checking PHP formatting..." : "Checking PHP array formatting..." ) : ( $full ? "Processing PHP formatting..." : "🔧 Processing array spacing..." ) );
 
+        $context = RunContext::$active;
+        $incremental = $context && $context->strategy !== null;
+        $paths = $files_from_cli ?: $this->include;
+        $optional = $files_from_cli === [] && !$this->custom_include;
+        if ( $context )
+            $context->scope( $paths, $optional, $this->exclude );
+        if ( $incremental ) {
+            try {
+                $files_from_cli = ( new GitSelection( getcwd() ) )->select( $paths, $optional, $this->exclude, $context->reference );
+                $context->selection = [ 'strategy' => $context->strategy, 'selected' => count( $files_from_cli ) ];
+            } catch ( \Throwable $error ) {
+                if ( $report = ExecutionReport::active() )
+                    $report->failure( $error );
+                return false;
+            }
+        }
         if ( $full )
-            $success = $this->processFull( $files_from_cli ?: $this->include, $files_from_cli === [] && ! $this->custom_include );
+            $success = $this->processFull( $incremental ? $files_from_cli : $paths, !$incremental && $optional );
         else
         {
             $success = true;
 
             // If files were passed via CLI, only process them
-            if ( ! empty( $files_from_cli ) )
+            if ( $incremental || ! empty( $files_from_cli ) )
             {
-                foreach ( $files_from_cli as $file )
+                foreach ( $files_from_cli as $file ) {
+                    if ( $incremental ) {
+                        try {
+                            ( new FullFileFinder( getcwd(), $this->exclude ) )->select( [ $file ] );
+                        } catch ( \Throwable $error ) {
+                            if ( $report = ExecutionReport::active() )
+                                $report->failure( $error, $file );
+                            $success = false;
+                            continue;
+                        }
+                    }
                     if ( ! $this->processFile( $file ) )
                         $success = false;
+                }
             }
             else
             {
@@ -329,6 +362,16 @@ class BracketSmith
                 $this->changed_count++;
                 if ( $report )
                     $report->finish( $activeEntry, ( $this->dry_run || $this->checking ) ? 'would_change' : 'changed', $file[ 'original' ], $file[ 'output' ] );
+            }
+            $context = RunContext::$active;
+            if ( $context && ( $context->cache[ 'status' ] ?? null ) === 'miss' && !$this->checking && !$this->dry_run ) {
+                // Verify the final selected set and its bytes before publishing any proof.
+                $selected = $finder->select( $paths, $optional );
+                if ( array_column( $selected, 'path' ) === array_column( $plan, 'path' ) ) {
+                    foreach ( $plan as $file )
+                        $writer->verify( $file[ 'path' ], $file[ 'relative' ], $file[ 'output' ], $file[ 'original' ] === $file[ 'output' ] ? $file[ 'stat' ] : null );
+                    $context->finish( $plan, $this->format, Presets::resolve( $this->format ), new PhpCsFixerFormatter() );
+                }
             }
             return true;
         }
