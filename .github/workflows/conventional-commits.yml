@@ -1,0 +1,25 @@
+name: Conventional Commits
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  commit-messages:
+    name: Validate commit messages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test commit message validator
+        run: python3 -m unittest discover -s .github/scripts -p 'test_check_commits.py'
+      - name: Check all new commits
+        run: python3 .github/scripts/check_commits.py --event-name "$GITHUB_EVENT_NAME" --event-path "$GITHUB_EVENT_PATH"
