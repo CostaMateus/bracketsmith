@@ -91,6 +91,7 @@ final class ExtensionTest extends TestCase
             [ '{"schemaVersion":1,"namespace":"team","presets":{"a":{"extends":["bracketsmith"],"rules":{"array_syntax":{"number":1e999}}}}}', 'EXTENSION_INVALID' ],
             [ '{"schemaVersion":1,"namespace":"team","presets":{"a":{"extends":["bracketsmith"],"rules":{"array_syntax":{"number":9223372036854775808}}}}}', 'EXTENSION_INVALID' ],
             [ '{"schemaVersion":1,"namespace":"team","customRules":{"x":{"operation":"space_after_comma","spaces":1,"sp\u0061ces":0}}}', 'EXTENSION_INVALID' ],
+            [ '{"schemaVersion":1,"namespace":"team","presets":{"a":{"extends":["bracketsmith"],"rules":{"array_syntax":{"number":1.5e-999999}}}}}', 'EXTENSION_INVALID' ],
         ];
         try {
             $formatter = new Formatter($root);

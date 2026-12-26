@@ -74,7 +74,7 @@ final class StrictJson
             if ($strictNumbers && ($token === '-' || ($token >= '0' && $token <= '9'))) {
                 $literal = substr($source, $offset, $length);
                 $number = json_decode($literal, true, 32, JSON_THROW_ON_ERROR);
-                if (is_float($number) && (!is_finite($number) || strpbrk($literal, '.eE') === false))
+                if (is_float($number) && (!is_finite($number) || strpbrk($literal, '.eE') === false || ($number == 0.0 && preg_match('/[1-9]/', preg_split('/[eE]/', $literal, 2)[ 0 ]))))
                     throw new \InvalidArgumentException('Unrepresentable JSON number.');
             }
             $offset += $length;

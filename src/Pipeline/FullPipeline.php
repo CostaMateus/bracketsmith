@@ -62,7 +62,7 @@ final class FullPipeline
                 $engine->format( $directory );
                 return [];
             }
-            return $this->formatStaged($directory, $engine, $files, $operations, (bool) $operations);
+            return $this->formatStaged($directory, $engine, $files, $operations, (bool) $operations, isset($format[ '_extensionMeta' ]));
         } finally {
             $this->remove( $directory );
         }
@@ -80,18 +80,18 @@ final class FullPipeline
             if (!@mkdir($directory . '/files', 0700))
                 throw new RuntimeException('Cannot create isolated file directory.');
             $engine->prepare($directory, $rules, $format[ 'allowRisky' ], $format[ 'targetPhp' ] ?? null, true);
-            $plan = $this->formatStaged($directory, $engine, [ [ 'path' => $filename, 'original' => $source ] ], $format[ '_customOperations' ] ?? [], true);
+            $plan = $this->formatStaged($directory, $engine, [ [ 'path' => $filename, 'original' => $source ] ], $format[ '_customOperations' ] ?? [], true, true);
             return $plan[ 0 ][ 'output' ];
         } finally {
             $this->remove($directory);
         }
     }
 
-    private function formatStaged(string $directory, PhpCsFixerFormatter $engine, array $files, array $operations, bool $bounded): array
+    private function formatStaged(string $directory, PhpCsFixerFormatter $engine, array $files, array $operations, bool $bounded, bool $matchRuntime): array
     {
         $initial = array_column($files, 'original');
         $staged = [];
-        $lint = new SyntaxValidator( $directory, $bounded );
+        $lint = new SyntaxValidator( $directory, $matchRuntime );
         foreach ( $files as $index => &$file ) {
             // Unique directories preserve basenames without collisions.
             $folder = $directory . '/files/' . $index;
