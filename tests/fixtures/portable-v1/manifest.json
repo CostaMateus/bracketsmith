@@ -138,11 +138,11 @@
             "diagnostics": []
         },
         {
-            "name": "binary-interpolation-b",
+            "name": "binary-interpolation-lower",
             "mode": "native-custom",
             "minimumPhp": "7.4",
-            "input": "binary-interpolation-b.input.php.raw",
-            "output": "binary-interpolation-b.output.php.raw",
+            "input": "binary-interpolation-lower.input.php.raw",
+            "output": "binary-interpolation-lower.output.php.raw",
             "inputSha256": "421a2b3c755244f0136a4c11b39007895cbeac283887f04281b1556380ee79f6",
             "outputSha256": "e2455041ed9cb3baf4772fa594720c6c5eb93e80524b5117519a396097efa928",
             "operations": {
@@ -153,11 +153,11 @@
             "diagnostics": []
         },
         {
-            "name": "binary-interpolation-B",
+            "name": "binary-interpolation-upper",
             "mode": "native-custom",
             "minimumPhp": "7.4",
-            "input": "binary-interpolation-B.input.php.raw",
-            "output": "binary-interpolation-B.output.php.raw",
+            "input": "binary-interpolation-upper.input.php.raw",
+            "output": "binary-interpolation-upper.output.php.raw",
             "inputSha256": "a842c5cd32007c28162307a65584d3e48294c75168b574e2bdf720be76fc870b",
             "outputSha256": "0620b1fd7f01c54bc5f59a4570c51518bda49b9475e54091ef4e2abf53b6f5ec",
             "operations": {
