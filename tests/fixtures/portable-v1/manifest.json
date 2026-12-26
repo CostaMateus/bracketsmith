@@ -167,5 +167,266 @@
             "exitCode": 0,
             "diagnostics": []
         }
+    ],
+    "resolutionCases": [
+        {
+            "name": "diamond-once-order",
+            "bundle": "{\"schemaVersion\":1,\"namespace\":\"team\",\"presets\":{\"common\":{\"extends\":[\"bracketsmith\"],\"rules\":{\"array_syntax\":{\"syntax\":\"short\"}},\"customRules\":{\"team:comma\":true}},\"left\":{\"extends\":[\"team:common\"],\"rules\":{\"array_syntax\":{\"syntax\":\"long\"}},\"customRules\":{\"team:comma\":false}},\"right\":{\"extends\":[\"team:common\"]},\"diamond\":{\"extends\":[\"team:left\",\"team:right\"]}},\"customRules\":{\"comma\":{\"operation\":\"space_after_comma\",\"spaces\":1},\"zero\":{\"operation\":\"space_after_comma\",\"spaces\":0}}}",
+            "bundleSha256": "d76e53c598807e02b41a0d09a6a00c4ecc5061739ac85a5c4304f28387ecacf6",
+            "format": {
+                "mode": "full",
+                "preset": "team:diamond",
+                "allowRisky": false,
+                "rules": {},
+                "customRules": {}
+            },
+            "expected": {
+                "status": "ok",
+                "base": "bracketsmith",
+                "preset": "team:diamond",
+                "rules": {
+                    "array_syntax": {
+                        "syntax": "long"
+                    }
+                },
+                "customRules": [],
+                "operations": {},
+                "exitCode": 0,
+                "diagnostics": []
+            }
+        },
+        {
+            "name": "consumer-override",
+            "bundle": "{\"schemaVersion\":1,\"namespace\":\"team\",\"presets\":{\"common\":{\"extends\":[\"bracketsmith\"],\"rules\":{\"array_syntax\":{\"syntax\":\"short\"}},\"customRules\":{\"team:comma\":true}},\"left\":{\"extends\":[\"team:common\"],\"rules\":{\"array_syntax\":{\"syntax\":\"long\"}},\"customRules\":{\"team:comma\":false}},\"right\":{\"extends\":[\"team:common\"]},\"diamond\":{\"extends\":[\"team:left\",\"team:right\"]}},\"customRules\":{\"comma\":{\"operation\":\"space_after_comma\",\"spaces\":1},\"zero\":{\"operation\":\"space_after_comma\",\"spaces\":0}}}",
+            "bundleSha256": "d76e53c598807e02b41a0d09a6a00c4ecc5061739ac85a5c4304f28387ecacf6",
+            "format": {
+                "mode": "full",
+                "preset": "team:diamond",
+                "allowRisky": false,
+                "rules": {},
+                "customRules": {
+                    "team:comma": true
+                }
+            },
+            "expected": {
+                "status": "ok",
+                "base": "bracketsmith",
+                "preset": "team:diamond",
+                "rules": {
+                    "array_syntax": {
+                        "syntax": "long"
+                    }
+                },
+                "customRules": [
+                    "team:comma"
+                ],
+                "operations": {
+                    "space_after_comma": 1
+                },
+                "exitCode": 0,
+                "diagnostics": []
+            }
+        },
+        {
+            "name": "operation-conflict",
+            "bundle": "{\"schemaVersion\":1,\"namespace\":\"team\",\"presets\":{\"common\":{\"extends\":[\"bracketsmith\"],\"rules\":{\"array_syntax\":{\"syntax\":\"short\"}},\"customRules\":{\"team:comma\":true}},\"left\":{\"extends\":[\"team:common\"],\"rules\":{\"array_syntax\":{\"syntax\":\"long\"}},\"customRules\":{\"team:comma\":false}},\"right\":{\"extends\":[\"team:common\"]},\"diamond\":{\"extends\":[\"team:left\",\"team:right\"]}},\"customRules\":{\"comma\":{\"operation\":\"space_after_comma\",\"spaces\":1},\"zero\":{\"operation\":\"space_after_comma\",\"spaces\":0}}}",
+            "bundleSha256": "d76e53c598807e02b41a0d09a6a00c4ecc5061739ac85a5c4304f28387ecacf6",
+            "format": {
+                "mode": "full",
+                "preset": "team:diamond",
+                "allowRisky": false,
+                "rules": {},
+                "customRules": {
+                    "team:comma": true,
+                    "team:zero": true
+                }
+            },
+            "expected": {
+                "status": "error",
+                "exitCode": 1,
+                "diagnostics": [
+                    "PRESET_CONFLICT"
+                ]
+            }
+        },
+        {
+            "name": "inactive-cycle",
+            "bundle": "{\"schemaVersion\":1,\"namespace\":\"team\",\"presets\":{\"a\":{\"extends\":[\"team:b\"]},\"b\":{\"extends\":[\"team:a\"]}}}",
+            "bundleSha256": "2b9302c50b73433c358866d89cba9bf92c8728cff790b63b40f38585ef190da3",
+            "format": {
+                "mode": "full",
+                "preset": "bracketsmith",
+                "allowRisky": false,
+                "rules": {},
+                "customRules": {}
+            },
+            "expected": {
+                "status": "error",
+                "exitCode": 1,
+                "diagnostics": [
+                    "PRESET_CYCLE"
+                ]
+            }
+        },
+        {
+            "name": "mixed-bases",
+            "bundle": "{\"schemaVersion\":1,\"namespace\":\"team\",\"presets\":{\"a\":{\"extends\":[\"bracketsmith\",\"bracketsmith-legacy\"]}}}",
+            "bundleSha256": "c0c29a3c01a12a70efc0a3445b5eac3fc15233564ce129fe4d384060c26ac4e6",
+            "format": {
+                "mode": "full",
+                "preset": "bracketsmith",
+                "allowRisky": false,
+                "rules": {},
+                "customRules": {}
+            },
+            "expected": {
+                "status": "error",
+                "exitCode": 1,
+                "diagnostics": [
+                    "PRESET_CONFLICT"
+                ]
+            }
+        },
+        {
+            "name": "duplicate-escaped-key",
+            "bundle": "{\"schemaVersion\":1,\"namespace\":\"team\",\"customRules\":{\"x\":{\"operation\":\"space_after_comma\",\"spaces\":1,\"sp\\u0061ces\":0}}}",
+            "bundleSha256": "d66cc4bd61f61c3ccd6564dc259334063817c5f56abe8d667e67a4b8984c9238",
+            "format": {
+                "mode": "full",
+                "preset": "bracketsmith",
+                "allowRisky": false,
+                "rules": {},
+                "customRules": {}
+            },
+            "expected": {
+                "status": "error",
+                "exitCode": 1,
+                "diagnostics": [
+                    "EXTENSION_INVALID"
+                ]
+            }
+        }
+    ],
+    "pathCases": [
+        {
+            "path": "../bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "./bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "/bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "C:/bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "\\\\server\\share\\bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "file:///bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "phar://bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "vendor/bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "bootstrap/cache/bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "ext\\bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "name.json:stream",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "CON.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "a//bundle.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "a/unsafe\u0085.json",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        },
+        {
+            "path": "bundle.JSON",
+            "status": "error",
+            "exitCode": 1,
+            "diagnostics": [
+                "EXTENSION_UNSAFE_PATH"
+            ]
+        }
     ]
 }

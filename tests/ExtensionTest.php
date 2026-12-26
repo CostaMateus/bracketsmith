@@ -320,4 +320,41 @@ final class ExtensionTest extends TestCase
             rmdir($root);
         }
     }
+
+    public function test_portable_graph_and_path_cases(): void
+    {
+        $manifest = json_decode(file_get_contents(__DIR__ . '/fixtures/portable-v1/manifest.json'), false, 32, JSON_THROW_ON_ERROR);
+        $root = realpath(sys_get_temp_dir()) . '/bs-ext-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        try {
+            foreach ($manifest->resolutionCases as $case) {
+                $this->assertSame($case->bundleSha256, hash('sha256', $case->bundle), $case->name);
+                file_put_contents($root . '/bundle.json', $case->bundle);
+                try {
+                    $catalog = new Catalog($root, [ 'bundle.json' ]);
+                    $resolved = $catalog->resolve((array) $case->format);
+                    $this->assertSame('ok', $case->expected->status, $case->name);
+                    $this->assertSame($case->expected->base, $resolved[ 'preset' ]);
+                    $this->assertSame($case->expected->preset, $resolved[ '_extensionMeta' ][ 'preset' ]);
+                    $this->assertEquals($case->expected->rules, $resolved[ 'rules' ]);
+                    $this->assertSame($case->expected->customRules, $resolved[ '_extensionMeta' ][ 'customRules' ]);
+                    $this->assertSame((array) $case->expected->operations, $resolved[ '_customOperations' ]);
+                } catch (\BracketSmith\Extension\ExtensionFailure $error) {
+                    $this->assertSame('error', $case->expected->status, $case->name);
+                    $this->assertSame($case->expected->diagnostics, [ $error->diagnostic ], $case->name);
+                }
+            }
+            foreach ($manifest->pathCases as $case) {
+                try {
+                    new Catalog($root, [ $case->path ]);
+                    $this->fail('Unsafe path accepted.');
+                } catch (\BracketSmith\Extension\ExtensionFailure $error) {
+                    $this->assertSame($case->diagnostics, [ $error->diagnostic ], $case->path);
+                }
+            }
+        } finally {
+            unlink($root . '/bundle.json');
+            rmdir($root);
+        }
+    }
 }

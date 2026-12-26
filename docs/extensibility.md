@@ -195,6 +195,6 @@ invariants, result shape and codes above define portable behavior, independent
 of PHP class layout or numeric tokenizer IDs. The
 `tests/fixtures/portable-v1/manifest.json` fixtures include exact input/output
 bytes, SHA-256 digests, minimum PHP versions, operations, expected status,
-exit code and diagnostics. They are stored as raw files rather than assuming
+exit code and diagnostics. The manifest also records portable graph-resolution and unsafe-path cases, including cycles, inheritance order and Windows path forms. Source fixtures are stored as raw files rather than assuming
 UTF-8 source. Full still uses PHP-CS-Fixer; this specification is not a Rust
 implementation or a guarantee of future engine equivalence.
