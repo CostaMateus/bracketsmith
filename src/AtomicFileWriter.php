@@ -13,14 +13,19 @@ final class AtomicFileWriter
         $metadata = @stat( $target );
         $canonical = realpath( $target );
         $same_path = $canonical !== false && ( DIRECTORY_SEPARATOR === '\\' ? strcasecmp( $canonical, $target ) === 0 : $canonical === $target );
+        if (isset($expected[ '_nativeIdentity' ]) &&
+            \BracketSmith\Extension\SafePath::windowsIdentity($target, true) !== $expected[ '_nativeIdentity' ])
+            throw new RuntimeException("File identity changed during processing: " . $path);
         if ( $expected !== null && ( ! $same_path || is_link( $target ) ) )
             throw new RuntimeException( "File identity changed during processing: " . $path );
-        if ( $metadata === false || @file_get_contents( $target ) !== $content
+        if ( $metadata === false || @file_get_contents( $target, false, null, 0, strlen($content) + 1 ) !== $content
             || ( $expected !== null && ( $metadata[ 'dev' ] !== $expected[ 'dev' ] || $metadata[ 'ino' ] !== $expected[ 'ino' ]
                 || $metadata[ 'nlink' ] !== $expected[ 'nlink' ] || $metadata[ 'mode' ] !== $expected[ 'mode' ]
                 || $metadata[ 'uid' ] !== $expected[ 'uid' ] || $metadata[ 'gid' ] !== $expected[ 'gid' ]
                 || $metadata[ 'mtime' ] !== $expected[ 'mtime' ] ) ) )
             throw new RuntimeException( "File changed during processing: " . $path );
+        if (isset($expected[ '_nativeIdentity' ]))
+            $metadata[ '_nativeIdentity' ] = $expected[ '_nativeIdentity' ];
         return $metadata;
     }
 

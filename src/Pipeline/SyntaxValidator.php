@@ -11,31 +11,33 @@ final class SyntaxValidator
     private bool $batch = false;
     private array $memo = [];
     private int $bytes = 0;
+    private array $lintOptions = [];
 
-    public function __construct( string $directory )
+    public function __construct( string $directory, bool $matchRuntime = false )
     {
         $this->directory = $directory;
+        $this->lintOptions = $matchRuntime ? [ '-d', 'short_open_tag=' . (ini_get('short_open_tag') ? '1' : '0') ] : [];
         if ( PHP_VERSION_ID < 80300 )
             return;
         $good = $directory . '/lint-good.php';
         $bad = $directory . '/lint-bad.php';
         $second = $directory . '/lint-second.php';
         try {
-            if ( file_put_contents( $good, "<?php return 1;\n" ) !== 16 ||
-                file_put_contents( $bad, "<?php return (;\n" ) !== 16 ||
-                file_put_contents( $second, "<?php return 2;\n" ) !== 16 )
+            if ( @file_put_contents( $good, "<?php return 1;\n" ) !== 16 ||
+                @file_put_contents( $bad, "<?php return (;\n" ) !== 16 ||
+                @file_put_contents( $second, "<?php return 2;\n" ) !== 16 )
                 throw new RuntimeException( 'Cannot prepare syntax capability probe.' );
             try {
-                $output = Process::run( [ PHP_BINARY, '-n', '-l', $good, $second ], $directory );
+                $output = Process::run( array_merge([ PHP_BINARY, '-n', '-l' ], $this->lintOptions, [ $good, $second ]), $directory );
             } catch ( ProcessFailure $error ) {
                 // Unknown multi-file capability. Prove single-file operation before falling back.
-                Process::run( [ PHP_BINARY, '-n', '-l', $good ], $directory );
+                Process::run( array_merge([ PHP_BINARY, '-n', '-l' ], $this->lintOptions, [ $good ]), $directory );
                 return;
             }
             if ( !$this->complete( $output, [ $good, $second ] ) )
                 return;
             try {
-                Process::run( [ PHP_BINARY, '-n', '-l', $good, $bad ], $directory );
+                Process::run( array_merge([ PHP_BINARY, '-n', '-l' ], $this->lintOptions, [ $good, $bad ]), $directory );
             } catch ( ProcessFailure $error ) {
                 $this->batch = $error->diagnostic === 'INVALID_SYNTAX' && strpos( $error->getMessage(), 'Errors parsing ' . $bad ) !== false;
             }
@@ -81,11 +83,11 @@ final class SyntaxValidator
     private function flush( array $files ) : void
     {
         // Nothing from a failed batch becomes a proof.
-        $output = Process::run( array_merge( [ PHP_BINARY, '-n', '-l' ], array_keys( $files ) ), $this->directory );
+        $output = Process::run( array_merge( [ PHP_BINARY, '-n', '-l' ], $this->lintOptions, array_keys( $files ) ), $this->directory );
         if ( count( $files ) > 1 && !$this->complete( $output, array_keys( $files ) ) ) {
             $this->batch = false;
             foreach ( array_keys( $files ) as $path )
-                Process::run( [ PHP_BINARY, '-n', '-l', $path ], $this->directory );
+                Process::run( array_merge([ PHP_BINARY, '-n', '-l' ], $this->lintOptions, [ $path ]), $this->directory );
         }
         foreach ( $files as $content ) {
             $key = hash( 'sha256', $content );

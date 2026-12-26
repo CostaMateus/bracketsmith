@@ -61,9 +61,9 @@ final class PhpCsFixerFormatter
         return [ self::VERSION, $this->binary, $launcher, $phar ];
     }
 
-    public function prepare( string $directory, array $rules, bool $risk, ?string $target ) : void
+    public function prepare( string $directory, array $rules, bool $risk, ?string $target, bool $preserveShapes = false ) : void
     {
-        $rulesJson = json_encode( $rules, JSON_THROW_ON_ERROR );
+        $rulesJson = json_encode( $rules, JSON_THROW_ON_ERROR | ($preserveShapes ? JSON_PRESERVE_ZERO_FRACTION : 0) );
         $this->write( $directory . '/rules.json', $rulesJson );
         $this->write( $directory . '/composer.json', json_encode( [ 'name' => 'bracketsmith/isolated-format', 'require' => [ 'php' => '>=' . ( $target ?? '7.4' ) ] ], JSON_THROW_ON_ERROR ) );
         $config = '<?php return (new PhpCsFixer\\Config())->setRules(json_decode(file_get_contents(__DIR__ . "/rules.json"), true, 512, JSON_THROW_ON_ERROR))'
