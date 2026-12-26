@@ -52,6 +52,15 @@ final class PhpCsFixerFormatter
         $this->binary = $bin;
     }
 
+    public function fingerprint() : array
+    {
+        $launcher = @hash_file( 'sha256', $this->binary );
+        $phar = @hash_file( 'sha256', dirname( $this->binary ) . '/php-cs-fixer.phar' );
+        if ( $launcher === false || $phar === false )
+            throw new RuntimeException( 'Cannot fingerprint PHP-CS-Fixer.' );
+        return [ self::VERSION, $this->binary, $launcher, $phar ];
+    }
+
     public function prepare( string $directory, array $rules, bool $risk, ?string $target ) : void
     {
         $rulesJson = json_encode( $rules, JSON_THROW_ON_ERROR );
