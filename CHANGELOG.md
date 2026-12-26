@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.8.1)
+## 0.8.1 - 2026-12-26
 
 - fix(core): preserve binary-prefixed string interpolation and resume bracket formatting after the closing quote.
 
