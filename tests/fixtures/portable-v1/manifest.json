@@ -1,0 +1,171 @@
+{
+    "schemaVersion": 1,
+    "fixtures": [
+        {
+            "name": "comma-lf",
+            "mode": "native-custom",
+            "minimumPhp": "7.4",
+            "input": "comma-lf.input.php.raw",
+            "output": "comma-lf.output.php.raw",
+            "inputSha256": "4f969200c0734e8d863ffa557942f26545895633c0fc291bd4762c29addc7080",
+            "outputSha256": "c6ac4e959fa80307344a44fc2cca851649c0ce2343ce6479971ae72b2845ec8c",
+            "operations": {
+                "space_after_comma": 1
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        },
+        {
+            "name": "comma-remove",
+            "mode": "native-custom",
+            "minimumPhp": "7.4",
+            "input": "comma-remove.input.php.raw",
+            "output": "comma-remove.output.php.raw",
+            "inputSha256": "4a35e481dd3fb2fb54902b4e62b6dc7844e9257d207c4dc81ffd4e99e6a5490a",
+            "outputSha256": "4f969200c0734e8d863ffa557942f26545895633c0fc291bd4762c29addc7080",
+            "operations": {
+                "space_after_comma": 0
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        },
+        {
+            "name": "semicolon",
+            "mode": "native-custom",
+            "minimumPhp": "7.4",
+            "input": "semicolon.input.php.raw",
+            "output": "semicolon.output.php.raw",
+            "inputSha256": "8236b685f5c2312a357d226b28a0fd53a7ac79bf5652dd891a923240f71689a1",
+            "outputSha256": "b4d5942230fd835840d64be59e4c91592846c2b18115cbf22f148b34acc61e7d",
+            "operations": {
+                "space_before_semicolon": 0
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        },
+        {
+            "name": "semicolon-add",
+            "mode": "native-custom",
+            "minimumPhp": "7.4",
+            "input": "semicolon-add.input.php.raw",
+            "output": "semicolon-add.output.php.raw",
+            "inputSha256": "f3d1e28ba194e95868c712a9f87ec1b4c5082e941c0b9e6a858a99fcaeb0dc42",
+            "outputSha256": "a064114a8f250b78bdb2da227ffe3f9120fdb8786e9d0251108650f35ab51184",
+            "operations": {
+                "space_before_semicolon": 1
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        },
+        {
+            "name": "protected-crlf",
+            "mode": "native-custom",
+            "minimumPhp": "7.4",
+            "input": "protected-crlf.input.php.raw",
+            "output": "protected-crlf.output.php.raw",
+            "inputSha256": "83c7f97b9e55a69cb3c309fad121873093a620355b40904980516cb727f31515",
+            "outputSha256": "9fc78463ad2ebd6853dddb949f8989b2e8fb6d4ee54c5639c96ed68c90c4a51d",
+            "operations": {
+                "space_after_comma": 1
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        },
+        {
+            "name": "attributes",
+            "mode": "native-custom",
+            "minimumPhp": "8.1",
+            "input": "attributes.input.php.raw",
+            "output": "attributes.output.php.raw",
+            "inputSha256": "6ebe7890bdf93d378a3788267f30a5c03b4afdc8771b8cef50255bdad51b664e",
+            "outputSha256": "0b9274c2fe0eed3d4bec355ab07074a7176adee8eaf8584900e36bcedaadfbfe",
+            "operations": {
+                "space_after_comma": 1
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        },
+        {
+            "name": "heredoc",
+            "mode": "native-custom",
+            "minimumPhp": "7.4",
+            "input": "heredoc.input.php.raw",
+            "output": "heredoc.output.php.raw",
+            "inputSha256": "318d917a2f352cc7813a041202ea5d635c5665a7235f90383449f70d255f5713",
+            "outputSha256": "95ea75350e839f88abd16e37e11849e99dfbf86e7f827e2be49f7ea6e289e236",
+            "operations": {
+                "space_after_comma": 1
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        },
+        {
+            "name": "binary",
+            "mode": "native-custom",
+            "minimumPhp": "7.4",
+            "input": "binary.input.php.raw",
+            "output": "binary.output.php.raw",
+            "inputSha256": "523b08a58ef3c9d9c2a59e4392acccee83ad5c72b01022bf0b6726b6113ac82d",
+            "outputSha256": "8c1398d8b5279e2490762804c0df39b6623761d5b4d8da357b1ac5b45b03d521",
+            "operations": {
+                "space_after_comma": 1
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        },
+        {
+            "name": "no-cross",
+            "mode": "native-custom",
+            "minimumPhp": "7.4",
+            "input": "no-cross.input.php.raw",
+            "output": "no-cross.output.php.raw",
+            "inputSha256": "93a22c63fef35c0810aef6e0b21231e93dee743f87115dc69c0e8db5118c7b1a",
+            "outputSha256": "4a6e59fe8d0911d40dc4aa3a523badb76e85c7a7096d3e739b71062ef6223133",
+            "operations": {
+                "space_after_comma": 1,
+                "space_before_semicolon": 0
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        },
+        {
+            "name": "binary-interpolation-b",
+            "mode": "native-custom",
+            "minimumPhp": "7.4",
+            "input": "binary-interpolation-b.input.php.raw",
+            "output": "binary-interpolation-b.output.php.raw",
+            "inputSha256": "421a2b3c755244f0136a4c11b39007895cbeac283887f04281b1556380ee79f6",
+            "outputSha256": "e2455041ed9cb3baf4772fa594720c6c5eb93e80524b5117519a396097efa928",
+            "operations": {
+                "space_after_comma": 1
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        },
+        {
+            "name": "binary-interpolation-B",
+            "mode": "native-custom",
+            "minimumPhp": "7.4",
+            "input": "binary-interpolation-B.input.php.raw",
+            "output": "binary-interpolation-B.output.php.raw",
+            "inputSha256": "a842c5cd32007c28162307a65584d3e48294c75168b574e2bdf720be76fc870b",
+            "outputSha256": "0620b1fd7f01c54bc5f59a4570c51518bda49b9475e54091ef4e2abf53b6f5ec",
+            "operations": {
+                "space_after_comma": 1
+            },
+            "status": "changed",
+            "exitCode": 0,
+            "diagnostics": []
+        }
+    ]
+}

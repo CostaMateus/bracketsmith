@@ -1,0 +1,2 @@
+# Portable fixtures are exact byte sequences, including CRLF and non-UTF-8.
+tests/fixtures/portable-v1/*.php.raw -text

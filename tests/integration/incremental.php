@@ -146,6 +146,31 @@ try {
         expect( 'bypassed', $r[ 'result' ][ 'cache' ][ 'status' ], 'Project cache path refused' );
         expect( 'CACHE_UNAVAILABLE', $r[ 'diagnostics' ][ 0 ][ 'code' ], 'Unsafe cache warning' );
     }
+    // Extension resolution must precede Git and never reuse a cache proof.
+    file_put_contents('bundle.json', '{"schemaVersion":1,"namespace":"team","presets":{"standard":{"extends":["bracketsmith"],"customRules":{"team:comma":true}}},"customRules":{"comma":{"operation":"space_after_comma","spaces":1}}}');
+    $full = $argv[ 2 ] === 'full';
+    $format = $full
+        ? [ 'mode' => 'full', 'preset' => 'team:standard', 'extensions' => [ 'bundle.json' ] ]
+        : [ 'mode' => 'core', 'extensions' => [ 'bundle.json' ], 'customRules' => [ 'team:comma' => true ] ];
+    file_put_contents('bracketsmith.json', json_encode([ 'format' => $format ], JSON_THROW_ON_ERROR));
+    file_put_contents('app/a.php', '<?php return [1,2];');
+    $index = hash_file('sha256', '.git/index');
+    if ($full)
+        putenv($variable . '=' . $root . '/extension-cache');
+    $arguments = [ '--dirty', '--check', 'app/a.php' ];
+    if ($full)
+        $arguments[] = '--cache';
+    $r = cli($arguments, 2);
+    expect([ 'strategy' => 'dirty', 'selected' => 1 ], $r[ 'result' ][ 'selection' ], 'Extension incremental intersection');
+    expect([ 'team:comma' ], $r[ 'result' ][ 'extensions' ][ 'customRules' ], 'Extension selection metadata');
+    expect($index, hash_file('sha256', '.git/index'), 'Extension preserves index');
+    expect('<?php return [1,2];', file_get_contents('app/a.php'), 'Extension preview preserves source');
+    if ($full) {
+        expect([ 'status' => 'bypassed', 'write' => 'skipped' ], $r[ 'result' ][ 'cache' ], 'Extension cache bypass');
+        expect(false, file_exists($root . '/extension-cache'), 'Extension creates no cache path');
+        $r = cli([ '--dirty', '--check', '--no-cache', 'app/a.php' ], 2);
+        expect([ 'status' => 'disabled', 'write' => 'not_requested' ], $r[ 'result' ][ 'cache' ], 'Extension no-cache');
+    }
     echo "Incremental consumer: $checks checks passed.\n";
 } finally {
     chdir( $cwd );
