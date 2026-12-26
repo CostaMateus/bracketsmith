@@ -38,6 +38,8 @@ final class Application
                 throw new InvalidArgumentException('Conflicting auxiliary commands.');
             if ($actions)
                 $command = $actions[ 0 ];
+            if (isset($options[ 'with-extensions' ]) && !in_array($command, [ 'list-presets', 'list-rules' ], true))
+                throw new InvalidArgumentException('--with-extensions requires a catalog command.');
             $report = new ExecutionReport($json, isset($options[ 'diff' ]));
             if (isset($options[ 'help' ]) || isset($options[ 'version' ])) {
                 if ($actions || $json || isset($options[ 'diff' ]) || array_intersect([ 'cache', 'no-cache', 'dirty', 'changed-since' ], array_merge(array_keys($options), array_keys($values))))
@@ -95,7 +97,10 @@ final class Application
             }
         } catch (InvalidArgumentException $e) {
             if ($json || $report->diff) {
-                $report->diagnostic('error', isset($operation) ? 'INVALID_CONFIG' : 'INVALID_ARGUMENT', isset($operation) ? 'Invalid configuration.' : 'Invalid arguments or command combination.');
+                if ($e instanceof \BracketSmith\Extension\ExtensionFailure)
+                    $report->failure($e);
+                else
+                    $report->diagnostic('error', isset($operation) ? 'INVALID_CONFIG' : 'INVALID_ARGUMENT', isset($operation) ? 'Invalid configuration.' : 'Invalid arguments or command combination.');
                 return $report->emit($command, 1, null);
             }
             fwrite(STDERR, 'BracketSmith: ' . self::safeMessage($e->getMessage()) . "\n");
@@ -112,7 +117,7 @@ final class Application
 
     private static function parse(array $arguments): array
     {
-        $flags = [ 'dry-run', 'check', 'verbose', 'help', 'version', 'core', 'full', 'allow-risky', 'no-risky', 'diff', 'init', 'list-presets', 'list-rules', 'cache', 'no-cache', 'clear-cache', 'dirty' ];
+        $flags = [ 'dry-run', 'check', 'verbose', 'help', 'version', 'core', 'full', 'allow-risky', 'no-risky', 'diff', 'init', 'list-presets', 'list-rules', 'cache', 'no-cache', 'clear-cache', 'dirty', 'with-extensions' ];
         $scalars = [ 'preset', 'target-php', 'output', 'import-pint', 'import-php-cs-fixer', 'changed-since' ];
         $options = $values = $files = [];
         $end = false;
@@ -152,6 +157,8 @@ final class Application
             (strpos($command, 'import-') === 0 ? [ $command, 'allow-risky', 'no-risky', 'target-php' ] : [ $command ]);
         if ($command === 'clear-cache')
             $allowed[] = 'full';
+        if (in_array($command, [ 'list-presets', 'list-rules' ], true))
+            $allowed[] = 'with-extensions';
         $allowed[] = 'output';
         if ($files || array_diff(array_merge(array_keys($options), array_keys($values)), $allowed))
             throw new InvalidArgumentException('Unsupported argument for --' . $command . '.');
@@ -176,9 +183,9 @@ final class Application
         echo "BracketSmith - PHP Code Formatter\n\nUsage: bracketsmith [options] [files...]\n\nOptions:\n";
         echo "  --dry-run    Check without modifying files\n  --check      Check without writing; exit 2 on formatting differences\n  --verbose    Detailed output\n";
         echo "  --core       Native bracket formatting only\n  --full       PHP-CS-Fixer followed by native formatting\n";
-        echo "  --preset=bracketsmith|bracketsmith-legacy\n  --allow-risky / --no-risky\n  --target-php=major.minor\n";
+        echo "  --preset=bracketsmith|bracketsmith-legacy|namespace:name\n  --allow-risky / --no-risky\n  --target-php=major.minor\n";
         echo "  --diff       Show final differences without writing\n  --output=text|json\n  --init       Create a new configuration\n";
-        echo "  --list-presets / --list-rules\n  --import-pint=FILE / --import-php-cs-fixer=FILE\n";
+        echo "  --list-presets / --list-rules [--with-extensions]\n  --import-pint=FILE / --import-php-cs-fixer=FILE\n";
         echo "  --cache / --no-cache  Opt in/out of Full convergence cache\n  --clear-cache  Remove the current project cache\n  --dirty / --changed-since=REF  Restrict formatting to Git changes\n";
         echo "  --version    Show version and optional engine availability\n  --help       Show this help\n\n";
         echo "Use -- before file names that start with a dash.\n\nIf no files are specified, processes: app/, config/, database/, lang/, routes/\n";

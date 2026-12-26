@@ -89,8 +89,12 @@ class BracketSmith
         $this->format = $config[ 'format' ];
         if ( ( RunContext::$active->cache ?? null ) !== null && $this->format[ 'mode' ] !== 'full' )
             throw new InvalidArgumentException( 'Cache options require full mode.' );
-        if ( $report = ExecutionReport::active() )
+        if (isset($this->format[ '_extensionMeta' ]) && RunContext::$active)
+            RunContext::$active->bypassExtensions();
+        if ( $report = ExecutionReport::active() ) {
             $report->mode = $this->format[ 'mode' ];
+            $report->extensions = $this->format[ '_extensionMeta' ] ?? null;
+        }
     }
 
     /**
@@ -111,6 +115,16 @@ class BracketSmith
         $incremental = $context && $context->strategy !== null;
         $paths = $files_from_cli ?: $this->include;
         $optional = $files_from_cli === [] && !$this->custom_include;
+        if (isset($this->format[ '_extensionMeta' ]))
+            try {
+                foreach ($paths as $path)
+                    \BracketSmith\Extension\SafePath::localInput($path);
+            } catch (\Throwable $error) {
+                if ($report = ExecutionReport::active())
+                    $report->failure($error);
+                $this->reportError(ExecutionReport::failureCode($error));
+                return false;
+            }
         if ( $context )
             $context->scope( $paths, $optional, $this->exclude );
         if ( $incremental ) {
@@ -200,6 +214,8 @@ class BracketSmith
      */
     public function processDirectory( string $dir_path ) : bool
     {
+        if (!$this->localExtensionPath($dir_path))
+            return false;
         if ( $this->format[ 'mode' ] === 'full' )
         {
             if ( ! is_dir( $dir_path ) )
@@ -208,6 +224,21 @@ class BracketSmith
                 return false;
             }
             return $this->processFull( [ $dir_path ] );
+        }
+        if (!empty($this->format[ '_customOperations' ])) {
+            try {
+                $files = (new FullFileFinder(getcwd(), $this->exclude))->select([ $dir_path ]);
+                $success = true;
+                foreach ($files as $file)
+                    if (!$this->processFile($file[ 'path' ]))
+                        $success = false;
+                return $success;
+            } catch (\Throwable $error) {
+                if ($report = ExecutionReport::active())
+                    $report->failure($error);
+                $this->reportError(ExecutionReport::failureCode($error));
+                return false;
+            }
         }
         if ( ! is_dir( $dir_path ) )
         {
@@ -241,11 +272,13 @@ class BracketSmith
      */
     public function processFile( string $path ) : bool
     {
+        if (!$this->localExtensionPath($path))
+            return false;
         if ( $this->format[ 'mode' ] === 'full' )
             return $this->processFull( [ $path ] );
         if ( ! file_exists( $path ) )
         {
-            $this->reportError( "❌ Path not found: " . $path );
+            $this->reportError(isset($this->format[ '_extensionMeta' ]) ? 'Path not found.' : "❌ Path not found: " . $path );
             if ( $report = ExecutionReport::active() )
                 $report->diagnostic( 'error', 'PATH_REJECTED', 'Path not found.', $path );
 
@@ -263,22 +296,33 @@ class BracketSmith
 
         try
         {
-            $strict = ( RunContext::$active->strategy ?? null ) !== null;
+            $operations = $this->format[ '_customOperations' ] ?? [];
+            $strict = ( RunContext::$active->strategy ?? null ) !== null || (bool) $operations;
+            if (isset($this->format[ '_extensionMeta' ]) && preg_match('/\.json$/iD', $path))
+                throw new \BracketSmith\Extension\ExtensionFailure('PATH_REJECTED');
             $finder = $strict ? new FullFileFinder( getcwd(), $this->exclude ) : null;
             $target = $strict ? $finder->select( [ $path ] )[ 0 ][ 'path' ] : realpath( $path );
             if ( $target === false || ! is_file( $target ) )
                 throw new RuntimeException( "Not a local file: " . $path );
 
-            $content = @file_get_contents( $target );
+            if ($operations)
+                $target = \BracketSmith\Extension\SafePath::file(\BracketSmith\Extension\SafePath::root(getcwd()), $target, '.php');
+            $snapshot = null;
+            if ($operations)
+                [ $content, $snapshot ] = \BracketSmith\Extension\SafePath::read($target, \BracketSmith\Extension\Catalog::MAX_SOURCE, 'RESOURCE_LIMIT');
+            else
+                $content = @file_get_contents( $target );
 
             if ( $content === false )
                 throw new RuntimeException( "Cannot read file: " . $path );
 
             $writer = new AtomicFileWriter();
-            $snapshot = $strict ? $writer->verify( $target, $path, $content ) : null;
+            $snapshot = $strict ? $writer->verify( $target, $path, $content, $snapshot ) : null;
             if ( $strict && $snapshot[ 'nlink' ] !== 1 )
                 throw new RuntimeException( 'File has multiple hard links: ' . $path );
-            $new_content = ( new \BracketSmith\Formatter\BracketFormatter() )->format( $content );
+            $new_content = $operations
+                ? (new \BracketSmith\Pipeline\CorePipeline())->format($content, $operations)
+                : ( new \BracketSmith\Formatter\BracketFormatter() )->format( $content );
 
             if ( $strict ) {
                 $finder->select( [ $path ] );
@@ -316,12 +360,27 @@ class BracketSmith
         }
         catch ( Exception | \ParseError $e )
         {
-            $this->reportError( sprintf( "❌ Error processing file %s: ", $path ) . $e->getMessage() );
+            $this->reportError(isset($this->format[ '_extensionMeta' ]) ? ExecutionReport::failureCode($e) : sprintf("❌ Error processing file %s: ", $path) . $e->getMessage());
             if ( $report ) {
                 $report->finish( $entry, 'failed' );
-                $report->failure( $e, $path );
+                $report->failure($e, isset($this->format[ '_extensionMeta' ]) ? null : $path);
             }
 
+            return false;
+        }
+    }
+
+    private function localExtensionPath(string $path): bool
+    {
+        if (!isset($this->format[ '_extensionMeta' ]))
+            return true;
+        try {
+            \BracketSmith\Extension\SafePath::localInput($path);
+            return true;
+        } catch (\Throwable $error) {
+            if ($report = ExecutionReport::active())
+                $report->failure($error);
+            $this->reportError(ExecutionReport::failureCode($error));
             return false;
         }
     }
@@ -393,10 +452,10 @@ class BracketSmith
             if ( $report ) {
                 if ( $activeEntry !== null )
                     $report->finish( $activeEntry, 'failed' );
-                $report->failure( $error, $activePath );
+                $report->failure($error, isset($this->format[ '_extensionMeta' ]) ? null : $activePath);
             }
             if ( ! $report || ( ! $report->json && ! $report->diff && RunContext::$active === null ) )
-                fwrite( STDERR, 'BracketSmith: ' . $error->getMessage() . "\n" );
+                fwrite( STDERR, 'BracketSmith: ' . (isset($this->format[ '_extensionMeta' ]) ? ExecutionReport::failureCode($error) : $error->getMessage()) . "\n" );
             return false;
         }
     }

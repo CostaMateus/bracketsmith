@@ -6,33 +6,48 @@ use BracketSmith\Formatter\PhpCsFixerFormatter;
 use BracketSmith\Preset\Presets;
 use BracketSmith\Reporting\ExecutionReport;
 use BracketSmith\Import\Importer;
+use BracketSmith\Extension\Catalog;
+use BracketSmith\Configuration\Configuration;
 
 /** @internal */
 final class Auxiliary
 {
     public static function execute(string $command, array $options, array $values, ExecutionReport $report): array
     {
+        $catalog = null;
+        if (isset($options[ 'with-extensions' ])) {
+            $format = Configuration::load(true)[ 'format' ];
+            $catalog = new Catalog(getcwd(), $format[ 'extensions' ] ?? []);
+            $catalog->validateReferences($format);
+        }
         switch ($command) {
             case 'init':
                 return self::initialize($options, $values, $report);
             case 'list-presets':
-                $presets = [
-                    [ 'name' => 'bracketsmith', 'default' => true, 'requiresRisk' => false, 'requiresTarget' => false ],
-                    [ 'name' => 'bracketsmith-legacy', 'default' => false, 'requiresRisk' => true, 'requiresTarget' => true ],
-                ];
+                $presets = Catalog::officialPresets();
+                $extensions = $catalog ? $catalog->presets() : [];
                 if (!$report->json)
                     foreach ($presets as $preset)
                         echo $preset[ 'name' ] . ($preset[ 'default' ] ? ' (safe default)' : ' (requires risk authorization and target PHP)') . "\n";
-                return [ 'presets' => $presets ];
+                if (!$report->json)
+                    foreach ($extensions as $preset)
+                        echo $preset[ 'name' ] . ' base=' . $preset[ 'base' ] . ' extends=' . implode(',', $preset[ 'extends' ]) .
+                            ' requiresRisk=' . ($preset[ 'requiresRisk' ] ? 'yes' : 'no') . ' requiresTarget=' . ($preset[ 'requiresTarget' ] ? 'yes' : 'no') . "\n";
+                return [ 'presets' => $presets ] + ($catalog ? [ 'extensionPresets' => $extensions ] : []);
             case 'list-rules':
                 $rules = Presets::metadata();
+                $extensions = $catalog ? $catalog->rules() : [];
                 if (!$report->json)
                     foreach ($rules as $rule)
                         echo $rule[ 'name' ] . ' safe=' . json_encode($rule[ 'safe' ]) . ' legacy=' . json_encode($rule[ 'legacy' ]) .
                             ' risky=' . ($rule[ 'risky' ] ? 'yes (target >= ' . $rule[ 'minimumTarget' ] . ')' : 'no') .
                             ($rule[ 'requiresMatchingRuntime' ] ? ' matching runtime; mbstring required' : '') .
                             ($rule[ 'aliases' ] ? ' aliases=' . implode(',', $rule[ 'aliases' ]) : '') . "\n";
-                return [ 'rules' => $rules ];
+                if (!$report->json)
+                    foreach ($extensions as $rule)
+                        echo $rule[ 'name' ] . ' operation=' . $rule[ 'operation' ] . ' spaces=' . $rule[ 'spaces' ] .
+                            ' risky=no enabledByDefault=no' . "\n";
+                return [ 'rules' => $rules ] + ($catalog ? [ 'customRules' => $extensions ] : []);
             default:
                 return Importer::execute($command, $values[ $command ], isset($options[ 'allow-risky' ]), $values[ 'target-php' ] ?? null, $report);
         }
