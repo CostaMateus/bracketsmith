@@ -8,6 +8,14 @@ use PHPUnit\Framework\TestCase;
 
 final class GitSelectionTest extends TestCase
 {
+    public function test_reference_is_a_single_ref_or_hash(): void
+    {
+        foreach ( [ 'main', 'refs/heads/feature/test', 'v1.2.3', str_repeat( 'a', 40 ) ] as $reference )
+            $this->assertTrue( GitSelection::validReference( $reference ) );
+        foreach ( [ '', '--all', 'main..HEAD', 'main~2', 'HEAD@{1}', 'HEAD:path.php', 'HEAD^', "main\n" ] as $reference )
+            $this->assertFalse( GitSelection::validReference( $reference ) );
+    }
+
     public function test_dirty_selection_leaves_index_unchanged(): void
     {
         $root = sys_get_temp_dir() . '/bsm-git-' . bin2hex( random_bytes( 8 ) );
@@ -31,6 +39,28 @@ final class GitSelectionTest extends TestCase
             $git = new GitSelection( $root );
             $this->assertSame( [ 'app/a.php', 'app/with space.php' ], $git->select( [ $root . '/app' ], false, [], null ) );
             $this->assertSame( $index, file_get_contents( $root . '/.git/index' ) );
+            Process::run( [ 'git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'first' ], $root );
+            Process::run( [ 'git', 'tag', 'base' ], $root );
+            file_put_contents( $root . '/app/a.php', '<?php return [3];' );
+            Process::run( [ 'git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qam', 'second' ], $root );
+            $this->assertSame( [ 'app/a.php', 'app/with space.php' ], $git->select( [ $root . '/app' ], false, [], 'base' ) );
+            $old = getenv( 'GIT_INDEX_FILE' );
+            putenv( 'GIT_INDEX_FILE=' . $root . '/elsewhere' );
+            try {
+                new GitSelection( $root );
+                $this->fail( 'Git index redirection was accepted.' );
+            } catch ( \BracketSmith\Pipeline\ProcessFailure $error ) {
+                $this->assertSame( 'GIT_REPOSITORY', $error->diagnostic );
+            } finally {
+                putenv( $old === false ? 'GIT_INDEX_FILE' : 'GIT_INDEX_FILE=' . $old );
+            }
+            Process::run( [ 'git', 'config', 'core.fsmonitor', 'invalid-command' ], $root );
+            try {
+                new GitSelection( $root );
+                $this->fail( 'External fsmonitor was accepted.' );
+            } catch ( \BracketSmith\Pipeline\ProcessFailure $error ) {
+                $this->assertSame( 'GIT_REPOSITORY', $error->diagnostic );
+            }
         } finally {
             $iterator = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::CHILD_FIRST );
             foreach ( $iterator as $item ) {

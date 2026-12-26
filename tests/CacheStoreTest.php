@@ -22,6 +22,28 @@ final class CacheStoreTest extends TestCase
             $this->assertSame( [], glob( $base . '/*' ) );
             $store->write( $fingerprint );
             $this->assertSame( $fingerprint, $store->read() );
+            $record = glob( $base . '/bracketsmith/v1/*.json' )[ 0 ];
+            file_put_contents( $record, '{"schema":1,"schema":1,"fingerprint":"' . $fingerprint . '"}' );
+            try {
+                $store->read();
+                $this->fail( 'Duplicate JSON member was accepted.' );
+            } catch ( \BracketSmith\Pipeline\ProcessFailure $error ) {
+                $this->assertSame( 'CACHE_INVALID', $error->diagnostic );
+            }
+            $store->write( $fingerprint );
+            chmod( $record, 0644 );
+            try {
+                $store->read();
+                $this->fail( 'Insecure record mode was accepted.' );
+            } catch ( \BracketSmith\Pipeline\ProcessFailure $error ) {
+                $this->assertSame( 'CACHE_UNAVAILABLE', $error->diagnostic );
+            }
+            chmod( $record, 0600 );
+            $foreign = dirname( $record ) . '/foreign.json';
+            file_put_contents( $foreign, 'foreign' );
+            $this->assertTrue( $store->clear() );
+            $this->assertSame( 'foreign', file_get_contents( $foreign ) );
+            $store->write( $fingerprint );
             $this->assertTrue( $store->clear() );
             $this->assertFalse( $store->clear() );
         } finally {

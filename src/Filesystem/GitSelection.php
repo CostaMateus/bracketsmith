@@ -16,9 +16,14 @@ final class GitSelection
     {
         $this->root = $this->normalize( realpath( $root ) ?: $root );
         $this->env = getenv();
-        foreach ( array_keys( $this->env ) as $key )
+        foreach ( array_keys( $this->env ) as $key ) {
+            if ( in_array( strtoupper( $key ), [ 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
+                'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG', 'GIT_CONFIG_COUNT',
+                'GIT_CONFIG_PARAMETERS', 'GIT_EXEC_PATH', 'GIT_NAMESPACE', 'GIT_ATTR_SOURCE' ], true ) )
+                $this->fail( 'GIT_REPOSITORY' );
             if ( stripos( $key, 'GIT_' ) === 0 )
                 unset( $this->env[ $key ] );
+        }
         $null = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
         $this->env[ 'GIT_CONFIG_NOSYSTEM' ] = '1';
         $this->env[ 'GIT_CONFIG_GLOBAL' ] = $null;
@@ -262,7 +267,7 @@ final class GitSelection
 
     public static function validReference( string $ref ) : bool
     {
-        return $ref !== '' && strlen( $ref ) <= 1024 && $ref[ 0 ] !== '-' && ! preg_match( '/[\x00-\x20\x7f]|\.\.|\^[@!\-]/', $ref );
+        return $ref !== '' && strlen( $ref ) <= 1024 && $ref[ 0 ] !== '-' && ! preg_match( '/[\x00-\x20\x7f~^:?*\[\\\\]|\.\.|@\{|\/\//', $ref );
     }
 
     private static function hash( string $hash ) : bool
