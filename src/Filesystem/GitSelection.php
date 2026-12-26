@@ -31,13 +31,18 @@ final class GitSelection
         $this->git = $this->executable();
         $this->preflight();
         if ( trim( $this->run( [ 'rev-parse', '--is-inside-work-tree' ], 'GIT_REPOSITORY' ) ) !== 'true' ||
-            $this->normalize( rtrim( $this->run( [ 'rev-parse', '--show-toplevel' ], 'GIT_REPOSITORY' ), "\r\n" ) ) !== $this->root )
+            !$this->samePath( $this->normalize( rtrim( $this->run( [ 'rev-parse', '--show-toplevel' ], 'GIT_REPOSITORY' ), "\r\n" ) ), $this->root ) )
             $this->fail( 'GIT_REPOSITORY' );
     }
 
     private function normalize( string $path ) : string
     {
         return rtrim( str_replace( DIRECTORY_SEPARATOR, '/', $path ), '/' );
+    }
+
+    private function samePath( string $a, string $b ) : bool
+    {
+        return DIRECTORY_SEPARATOR === '\\' ? strcasecmp( $a, $b ) === 0 : $a === $b;
     }
 
     private function fail( string $code ) : void
@@ -74,7 +79,8 @@ final class GitSelection
         $gitdir = $this->root . '/.git';
         if ( is_link( $gitdir ) )
             $this->fail( 'GIT_REPOSITORY' );
-        if ( is_file( $gitdir ) ) {
+        $linked = is_file( $gitdir );
+        if ( $linked ) {
             $pointer = file_get_contents( $gitdir, false, null, 0, 4096 );
             if ( ! preg_match( '/^gitdir: ([^\r\n]+)\r?\n?$/D', $pointer, $matches ) )
                 $this->fail( 'GIT_REPOSITORY' );
@@ -84,7 +90,7 @@ final class GitSelection
         }
         if ( is_link( $gitdir ) )
             $this->fail( 'GIT_REPOSITORY' );
-        $gitdir = realpath( $gitdir );
+        $gitdir = $this->safeMetadataPath( $gitdir );
         if ( $gitdir === false || ! is_dir( $gitdir ) )
             $this->fail( 'GIT_REPOSITORY' );
         $common = $gitdir;
@@ -92,18 +98,35 @@ final class GitSelection
             $this->fail( 'GIT_REPOSITORY' );
         if ( is_file( $gitdir . '/commondir' ) ) {
             $pointer = trim( file_get_contents( $gitdir . '/commondir', false, null, 0, 4096 ) );
-            $common = realpath( $gitdir . '/' . $pointer );
+            $common = $this->safeMetadataPath( preg_match( '~^(?:/|[A-Za-z]:[\\\\/])~', $pointer ) ? $pointer : $gitdir . '/' . $pointer );
             if ( $common === false )
                 $this->fail( 'GIT_REPOSITORY' );
         }
+        if ( $linked ) {
+            $back = $gitdir . '/gitdir';
+            if ( is_link( $back ) || !is_file( $back ) || filesize( $back ) > 4096 ||
+                !$this->samePath( $this->normalize( dirname( $gitdir ) ), $this->normalize( $common . '/worktrees' ) ) ||
+                !$this->samePath( $this->normalize( trim( file_get_contents( $back ) ) ), $this->root . '/.git' ) )
+                $this->fail( 'GIT_REPOSITORY' );
+        } elseif ( !$this->samePath( $this->normalize( $gitdir ), $this->root . '/.git' ) )
+            $this->fail( 'GIT_REPOSITORY' );
+        foreach ( [ $gitdir . '/index', $gitdir . '/HEAD', $common . '/objects', $common . '/refs', $common . '/info',
+            $common . '/packed-refs', $common . '/info/attributes', $common . '/objects/info' ] as $metadata )
+            if ( is_link( $metadata ) || ( file_exists( $metadata ) && $this->safeMetadataPath( $metadata ) === false ) )
+                $this->fail( 'GIT_REPOSITORY' );
+        foreach ( [ $common . '/objects/info/alternates', $common . '/objects/info/http-alternates' ] as $alternate )
+            if ( file_exists( $alternate ) || is_link( $alternate ) )
+                $this->fail( 'GIT_REPOSITORY' );
         foreach ( array_unique( [ $common . '/config', $gitdir . '/config.worktree' ] ) as $file ) {
+            if ( is_link( $file ) )
+                $this->fail( 'GIT_REPOSITORY' );
             if ( ! file_exists( $file ) )
                 continue;
             if ( is_link( $file ) || ! is_file( $file ) || filesize( $file ) > 1048576 )
                 $this->fail( 'GIT_REPOSITORY' );
             // Parse the explicit file without loading repository or included config.
             try {
-                $records = $this->records( Process::run( [ $this->git, '--no-pager', 'config', '--file', $file, '--no-includes', '--null', '--list' ], sys_get_temp_dir(), 30, $this->env, true ) );
+                $records = $this->records( Process::run( [ $this->git, '--no-pager', 'config', '--file', $file, '--no-includes', '--null', '--list' ], dirname( $this->git ), 30, $this->env, true ) );
             } catch ( \Throwable $error ) {
                 $this->fail( 'GIT_REPOSITORY' );
             }
@@ -114,6 +137,33 @@ final class GitSelection
                     $this->fail( 'GIT_REPOSITORY' );
             }
         }
+    }
+
+    /** Resolve lexical components while refusing redirected existing metadata paths. */
+    private function safeMetadataPath( string $path )
+    {
+        $path = $this->normalize( $path );
+        $walk = [];
+        foreach ( explode( '/', $path ) as $part ) {
+            if ( $part === '.' )
+                continue;
+            if ( $part === '..' ) {
+                if ( count( $walk ) <= 1 )
+                    return false;
+                array_pop( $walk );
+                continue;
+            }
+            $walk[] = $part;
+            $current = implode( '/', $walk );
+            if ( $current === '' || preg_match( '/^[A-Za-z]:$/D', $current ) )
+                continue;
+            if ( is_link( $current ) )
+                return false;
+            $real = realpath( $current );
+            if ( $real === false || !$this->samePath( $this->normalize( $real ), $current ) )
+                return false;
+        }
+        return realpath( $path );
     }
 
     private function records( string $bytes ) : array
@@ -139,7 +189,7 @@ final class GitSelection
     {
         $candidates = $conflicts = $submodules = [];
         foreach ( $this->records( $this->run( [ 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--ignore-submodules=all' ] ) ) as $record ) {
-            if ( ! preg_match( '/^[ MADRCU?!]{2} /D', $record ) )
+            if ( ! preg_match( '/^[ MADRCU?!T]{2} /D', $record ) )
                 $this->fail( 'GIT_FAILURE' );
             $path = $this->path( substr( $record, 3 ) );
             $candidates[ $path ] = true;
@@ -180,7 +230,7 @@ final class GitSelection
                 continue;
             $inScope = false;
             foreach ( $scopes as $scope )
-                if ( $scope === '' || $path === $scope || strpos( $path, $scope . '/' ) === 0 )
+                if ( $scope === '' || $this->samePath( $path, $scope ) || $this->samePath( substr( $path, 0, strlen( $scope ) + 1 ), $scope . '/' ) )
                     $inScope = true;
             if ( ! $inScope )
                 continue;
@@ -189,8 +239,19 @@ final class GitSelection
             $absolute = $this->root . '/' . $path;
             if ( ! file_exists( $absolute ) && ! is_link( $absolute ) )
                 continue;
+            if ( is_dir( $absolute ) && !is_link( $absolute ) )
+                continue;
+            $parent = dirname( $absolute );
+            while ( !$this->samePath( $this->normalize( $parent ), $this->root ) ) {
+                if ( file_exists( $parent . '/.git' ) || is_link( $parent . '/.git' ) )
+                    continue 2;
+                $next = dirname( $parent );
+                if ( $next === $parent )
+                    $this->fail( 'GIT_FAILURE' );
+                $parent = $next;
+            }
             $file = $finder->select( [ $absolute ] )[ 0 ];
-            if ( isset( $selected[ $file[ 'relative' ] ] ) )
+            if ( !$this->samePath( $file[ 'relative' ], $path ) || isset( $selected[ $file[ 'relative' ] ] ) )
                 $this->fail( 'GIT_FAILURE' );
             $selected[ $file[ 'relative' ] ] = true;
         }

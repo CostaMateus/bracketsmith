@@ -44,8 +44,11 @@ final class Process
             rewind( $stderr );
             $output = stream_get_contents( $stdout );
             $error = stream_get_contents( $stderr );
-            if ( $exit !== 0 )
-                throw new ProcessFailure( 'External PHP process failed (' . $exit . '): ' . trim( $error . "\n" . $output ), ( $arguments[ 2 ] ?? '' ) === '-l' ? 'INVALID_SYNTAX' : 'ENGINE_FAILURE' );
+            if ( $exit !== 0 ) {
+                $syntax = ( $arguments[ 2 ] ?? '' ) === '-l' && strpos( $output . $error, 'Errors parsing ' ) !== false &&
+                    preg_match( '/(?:Parse error|Fatal error):/i', $output . $error );
+                throw new ProcessFailure( 'External PHP process failed (' . $exit . '): ' . trim( $error . "\n" . $output ), $syntax ? 'INVALID_SYNTAX' : 'ENGINE_FAILURE' );
+            }
             return $output;
         } finally {
             if ( is_resource( $process ) ) {

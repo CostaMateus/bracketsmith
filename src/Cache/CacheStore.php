@@ -12,25 +12,55 @@ final class CacheStore
     private string $directory;
     private string $record;
     private int $uid;
+    private bool $windows;
 
     public function __construct( string $root )
     {
-        // Never infer Windows ACL/reparse or hard-link safety from POSIX-style PHP stat.
-        if ( DIRECTORY_SEPARATOR === '\\' || !function_exists( 'posix_geteuid' ) )
+        $this->windows = DIRECTORY_SEPARATOR === '\\';
+        if ( !$this->windows && !function_exists( 'posix_geteuid' ) )
             $this->fail( 'CACHE_UNAVAILABLE' );
-        $this->uid = posix_geteuid();
+        $this->uid = $this->windows ? 0 : posix_geteuid();
         $root = realpath( $root );
-        $base = getenv( 'XDG_CACHE_HOME' );
-        if ( !$base || $base[ 0 ] !== '/' )
-            $base = rtrim( getenv( 'HOME' ) ?: '', '/' ) . '/.cache';
-        if ( !$root || $base === '/.cache' || preg_match( '~(?:^|/)\.{1,2}(?:/|$)|//~', $base ) )
+        if ( $root === false )
+            $this->fail( 'CACHE_UNAVAILABLE' );
+        $root = $this->normalize( $root );
+        if ( $this->windows ) {
+            $base = $this->normalize( getenv( 'LOCALAPPDATA' ) ?: '' );
+            if ( !preg_match( '~^[A-Za-z]:/~', $base ) )
+                $this->fail( 'CACHE_UNAVAILABLE' );
+        } else {
+            $base = getenv( 'XDG_CACHE_HOME' );
+            if ( !$base || $base[ 0 ] !== '/' ) {
+                $home = getenv( 'HOME' ) ?: '';
+                if ( $home === '' || $home[ 0 ] !== '/' )
+                    $this->fail( 'CACHE_UNAVAILABLE' );
+                $base = rtrim( $home, '/' ) . '/.cache';
+            }
+        }
+        if ( $base === '/.cache' || preg_match( '~(?:^|/)\.{1,2}(?:/|$)|//~', $base ) )
             $this->fail( 'CACHE_UNAVAILABLE' );
         $base = rtrim( $base, '/' );
-        if ( $base === '' || $base === $root || strpos( $base . '/', rtrim( $root, '/' ) . '/' ) === 0 )
+        if ( $base === '' || $this->within( $base, $root ) )
             $this->fail( 'CACHE_UNAVAILABLE' );
         $this->base = $base;
         $this->directory = $base . '/bracketsmith/v1';
-        $this->record = $this->directory . '/' . hash( 'sha256', $root ) . '.json';
+        if ( $this->within( $this->directory, $root ) )
+            $this->fail( 'CACHE_UNAVAILABLE' );
+        $this->record = $this->directory . '/' . hash( 'sha256', $this->windows ? strtolower( $root ) : $root ) . '.json';
+    }
+
+    private function normalize( string $path ) : string
+    {
+        return $this->windows ? str_replace( '\\', '/', $path ) : $path;
+    }
+
+    private function within( string $candidate, string $root ) : bool
+    {
+        if ( $this->windows ) {
+            $candidate = strtolower( $candidate );
+            $root = strtolower( $root );
+        }
+        return $candidate === $root || strpos( $candidate . '/', rtrim( $root, '/' ) . '/' ) === 0;
     }
 
     private function fail( string $code ) : void
@@ -40,6 +70,8 @@ final class CacheStore
 
     private function directory( bool $create ) : bool
     {
+        if ( $this->windows )
+            return WindowsCacheTrust::check( $this->directory, $this->base, $create ? 'create' : 'directory' );
         $current = '';
         foreach ( explode( '/', ltrim( $this->directory, '/' ) ) as $part ) {
             $current .= '/' . $part;
@@ -64,14 +96,26 @@ final class CacheStore
 
     private function metadata() : ?array
     {
+        if ( $this->windows && !WindowsCacheTrust::check( $this->record, $this->base, 'file' ) )
+            return null;
         clearstatcache( true, $this->record );
         $stat = @lstat( $this->record );
         if ( $stat === false )
             return null;
-        if ( ( $stat[ 'mode' ] & 0170000 ) !== 0100000 || ( $stat[ 'mode' ] & 0777 ) !== 0600 ||
-            $stat[ 'uid' ] !== $this->uid || $stat[ 'nlink' ] !== 1 || realpath( $this->record ) !== $this->record )
+        if ( !$this->windows && ( ( $stat[ 'mode' ] & 0170000 ) !== 0100000 || ( $stat[ 'mode' ] & 0777 ) !== 0600 ||
+            $stat[ 'uid' ] !== $this->uid || $stat[ 'nlink' ] !== 1 || realpath( $this->record ) !== $this->record ) )
             $this->fail( 'CACHE_UNAVAILABLE' );
         return $stat;
+    }
+
+    private function sameIdentity( ?array $actual, array $expected ) : bool
+    {
+        if ( $actual === null )
+            return false;
+        foreach ( [ 'ino', 'dev', 'uid', 'mode', 'nlink', 'size', 'mtime' ] as $key )
+            if ( $actual[ $key ] !== $expected[ $key ] )
+                return false;
+        return true;
     }
 
     public function read() : ?string
@@ -86,7 +130,7 @@ final class CacheStore
         try {
             $actual = fstat( $handle );
             if ( !$actual || $actual[ 'ino' ] !== $stat[ 'ino' ] || $actual[ 'dev' ] !== $stat[ 'dev' ] ||
-                !$this->directory( false ) || $this->metadata() !== $stat )
+                !$this->directory( false ) || !$this->sameIdentity( $this->metadata(), $stat ) )
                 $this->fail( 'CACHE_UNAVAILABLE' );
             $raw = stream_get_contents( $handle, 65537 );
             if ( $raw === false || strlen( $raw ) !== $stat[ 'size' ] || strlen( $raw ) > 65536 )
@@ -129,7 +173,8 @@ final class CacheStore
             clearstatcache( true, $temporary );
             $current = @lstat( $temporary );
             if ( !$stat || !$current || $stat[ 'ino' ] !== $current[ 'ino' ] || $stat[ 'dev' ] !== $current[ 'dev' ] ||
-                $current[ 'nlink' ] !== 1 || ( $current[ 'mode' ] & 0777 ) !== 0600 || !$this->directory( false ) )
+                ( !$this->windows && ( $current[ 'nlink' ] !== 1 || ( $current[ 'mode' ] & 0777 ) !== 0600 ) ) ||
+                !$this->directory( false ) || ( $this->windows && !WindowsCacheTrust::check( $temporary, $this->base, 'file' ) ) )
                 $this->fail( 'CACHE_WRITE_FAILED' );
             $this->metadata();
             if ( !@rename( $temporary, $this->record ) )

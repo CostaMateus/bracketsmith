@@ -19,19 +19,30 @@ final class SyntaxValidator
             return;
         $good = $directory . '/lint-good.php';
         $bad = $directory . '/lint-bad.php';
+        $second = $directory . '/lint-second.php';
         try {
             if ( file_put_contents( $good, "<?php return 1;\n" ) !== 16 ||
-                file_put_contents( $bad, "<?php return (;\n" ) !== 16 )
+                file_put_contents( $bad, "<?php return (;\n" ) !== 16 ||
+                file_put_contents( $second, "<?php return 2;\n" ) !== 16 )
                 throw new RuntimeException( 'Cannot prepare syntax capability probe.' );
-            Process::run( [ PHP_BINARY, '-n', '-l', $good, $good ], $directory );
+            try {
+                $output = Process::run( [ PHP_BINARY, '-n', '-l', $good, $second ], $directory );
+            } catch ( ProcessFailure $error ) {
+                // Unknown multi-file capability. Prove single-file operation before falling back.
+                Process::run( [ PHP_BINARY, '-n', '-l', $good ], $directory );
+                return;
+            }
+            if ( !$this->complete( $output, [ $good, $second ] ) )
+                return;
             try {
                 Process::run( [ PHP_BINARY, '-n', '-l', $good, $bad ], $directory );
             } catch ( ProcessFailure $error ) {
-                $this->batch = $error->diagnostic === 'INVALID_SYNTAX';
+                $this->batch = $error->diagnostic === 'INVALID_SYNTAX' && strpos( $error->getMessage(), 'Errors parsing ' . $bad ) !== false;
             }
         } finally {
             @unlink( $good );
             @unlink( $bad );
+            @unlink( $second );
         }
     }
 
@@ -59,10 +70,23 @@ final class SyntaxValidator
             $this->flush( $pending );
     }
 
+    private function complete( string $output, array $paths ) : bool
+    {
+        $expected = '';
+        foreach ( $paths as $path )
+            $expected .= 'No syntax errors detected in ' . $path . "\n";
+        return str_replace( "\r\n", "\n", $output ) === $expected;
+    }
+
     private function flush( array $files ) : void
     {
         // Nothing from a failed batch becomes a proof.
-        Process::run( array_merge( [ PHP_BINARY, '-n', '-l' ], array_keys( $files ) ), $this->directory );
+        $output = Process::run( array_merge( [ PHP_BINARY, '-n', '-l' ], array_keys( $files ) ), $this->directory );
+        if ( count( $files ) > 1 && !$this->complete( $output, array_keys( $files ) ) ) {
+            $this->batch = false;
+            foreach ( array_keys( $files ) as $path )
+                Process::run( [ PHP_BINARY, '-n', '-l', $path ], $this->directory );
+        }
         foreach ( $files as $content ) {
             $key = hash( 'sha256', $content );
             if ( ! isset( $this->memo[ $key ] ) && $this->bytes + strlen( $content ) <= 8388608 && count( $this->memo ) < 4096 ) {

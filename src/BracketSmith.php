@@ -261,7 +261,9 @@ class BracketSmith
 
         try
         {
-            $target = realpath( $path );
+            $strict = ( RunContext::$active->strategy ?? null ) !== null;
+            $finder = $strict ? new FullFileFinder( getcwd(), $this->exclude ) : null;
+            $target = $strict ? $finder->select( [ $path ] )[ 0 ][ 'path' ] : realpath( $path );
             if ( $target === false || ! is_file( $target ) )
                 throw new RuntimeException( "Not a local file: " . $path );
 
@@ -270,14 +272,23 @@ class BracketSmith
             if ( $content === false )
                 throw new RuntimeException( "Cannot read file: " . $path );
 
+            $writer = new AtomicFileWriter();
+            $snapshot = $strict ? $writer->verify( $target, $path, $content ) : null;
+            if ( $strict && $snapshot[ 'nlink' ] !== 1 )
+                throw new RuntimeException( 'File has multiple hard links: ' . $path );
             $new_content = ( new \BracketSmith\Formatter\BracketFormatter() )->format( $content );
+
+            if ( $strict ) {
+                $finder->select( [ $path ] );
+                $writer->verify( $target, $path, $content, $snapshot );
+            }
 
             if ( $content !== $new_content )
             {
                 token_get_all( $new_content, TOKEN_PARSE );
                 if ( ! $this->dry_run && ! $this->checking )
                 {
-                    ( new AtomicFileWriter() )->replace( $target, $path, $content, $new_content );
+                    $writer->replace( $target, $path, $content, $new_content, $snapshot );
 
                     $this->verboseLog( "✅ Processed: " . $path );
                 }
@@ -382,7 +393,7 @@ class BracketSmith
                     $report->finish( $activeEntry, 'failed' );
                 $report->failure( $error, $activePath );
             }
-            if ( ! $report || ( ! $report->json && ! $report->diff ) )
+            if ( ! $report || ( ! $report->json && ! $report->diff && RunContext::$active === null ) )
                 fwrite( STDERR, 'BracketSmith: ' . $error->getMessage() . "\n" );
             return false;
         }
