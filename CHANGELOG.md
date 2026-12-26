@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (0.7.1)
+
+- fix(full): bound PHP subprocess memory and report exhaustion as an operational failure.
+
 ## 0.7.0 - 2026-12-25
 
 - perf(full): batch syntax validation on proven runtimes and memoize successful exact-byte checks within a run.

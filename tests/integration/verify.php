@@ -152,6 +152,34 @@ try {
         cli( [ 'app/file.php' ], 0 );
         cli( [ '--check', 'app/file.php' ], 0 );
 
+        // Preserve the real PHP subprocess boundary and replace only the engine
+        // fix payload with a controlled allocation exceeding the configured budget.
+        file_put_contents( 'app/file.php', $original );
+        touch( 'app/file.php', 1000000000 );
+        clearstatcache();
+        $permissions = fileperms( 'app/file.php' );
+        file_put_contents( 'inject.php', <<<'PHP'
+<?php
+namespace BracketSmith\Pipeline;
+function proc_open($command, $descriptors, &$pipes, $cwd = null, $env = null, $options = null) {
+    $fix = array_search('fix', $command, true);
+    if ($command[0] === PHP_BINARY && $fix !== false) {
+        $command = array_merge(array_slice($command, 0, $fix - 1), [
+            '-r', 'if (ini_get("memory_limit") !== "512M") exit(0); str_repeat("x", 536870912);'
+        ]);
+    }
+    return \proc_open($command, $descriptors, $pipes, $cwd, $env, $options);
+}
+PHP
+        );
+        $memoryFailure = json_decode( cli( [ '--output=json', 'app/file.php' ], 1, [ '-d', 'auto_prepend_file=./inject.php' ] ), true, 512, JSON_THROW_ON_ERROR );
+        verify( 'ENGINE_FAILURE', $memoryFailure[ 'diagnostics' ][ 0 ][ 'code' ], 'Engine memory exhaustion diagnostic' );
+        clearstatcache();
+        verify( $original, file_get_contents( 'app/file.php' ), 'Engine memory exhaustion preserves original' );
+        verify( 1000000000, filemtime( 'app/file.php' ), 'Engine memory exhaustion preserves timestamp' );
+        verify( $permissions, fileperms( 'app/file.php' ), 'Engine memory exhaustion preserves permissions' );
+        unlink( 'inject.php' );
+
         // Exercise replacement failure and observed concurrent edits at commit time.
         file_put_contents( 'app/file.php', $original );
         file_put_contents( 'inject.php', '<?php namespace BracketSmith; function rename($from,$to) { return false; }' );

@@ -238,7 +238,12 @@ formatter, and validates each resulting state. It stops after at most four
 complete passes including confirmation of stability; cycles or failure to
 converge return error 1. It uses an isolated generated configuration, no
 project Pint/PHP CS Fixer config, no cache, no parallel engine and bounded
-subprocess execution. Only final net differences count. Before any write it
+subprocess execution. PHP CS Fixer version checks and formatting use an explicit
+PHP memory limit of 512 MiB (`memory_limit=512M`), and isolated syntax checks
+use 128 MiB (`memory_limit=128M`), independent of inherited PHP settings.
+Memory exhaustion is an operational error (exit 1), not invalid syntax.
+These are PHP-managed allocation limits, not OS-level process or total RSS
+limits. Only final net differences count. Before any write it
 revalidates the originals, then replaces changed files atomically one at a
 time, stopping on the first failure. There is no multi-file rollback.
 Preview modes preserve content, modification time and permissions.
