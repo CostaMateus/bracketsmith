@@ -266,4 +266,58 @@ final class ExtensionTest extends TestCase
             rmdir($root);
         }
     }
+
+    public function test_same_bytes_replacement_is_not_the_same_identity(): void
+    {
+        $root = realpath(sys_get_temp_dir()) . '/bs-ext-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $path = $root . '/input.php';
+        $replacement = $root . '/replacement.php';
+        try {
+            $bytes = '<?php return [1];';
+            file_put_contents($path, $bytes);
+            $canonical = \BracketSmith\Extension\SafePath::file($root, 'input.php', '.php');
+            [ $source, $snapshot ] = \BracketSmith\Extension\SafePath::read($canonical, Catalog::MAX_SOURCE, 'RESOURCE_LIMIT');
+            file_put_contents($replacement, $bytes);
+            touch($replacement, $snapshot[ 'mtime' ]);
+            $this->assertTrue(rename($replacement, $path));
+            $this->assertSame($bytes, file_get_contents($path));
+            if (DIRECTORY_SEPARATOR === '\\')
+                $this->assertNotSame($snapshot[ '_nativeIdentity' ], \BracketSmith\Extension\SafePath::windowsIdentity($path, true));
+            $this->expectException(\RuntimeException::class);
+            (new \BracketSmith\AtomicFileWriter())->verify($canonical, 'input.php', $source, $snapshot);
+        } finally {
+            if (file_exists($replacement))
+                unlink($replacement);
+            unlink($path);
+            rmdir($root);
+        }
+    }
+
+    public function test_windows_junction_is_rejected_by_native_identity_proof(): void
+    {
+        if (DIRECTORY_SEPARATOR !== '\\')
+            $this->markTestSkipped('Windows-specific native reparse-point fixture.');
+        $root = realpath(sys_get_temp_dir()) . '/bs-ext-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        mkdir($root . '/target');
+        try {
+            file_put_contents($root . '/target/input.php', '<?php return [1];');
+            file_put_contents($root . '/target/bundle.json', '{"schemaVersion":1,"namespace":"team","customRules":{"comma":{"operation":"space_after_comma","spaces":1}}}');
+            $binary = getenv('SystemRoot') . '/System32/WindowsPowerShell/v1.0/powershell.exe';
+            \BracketSmith\Pipeline\Process::run([ $binary, '-NoProfile', '-NonInteractive', '-Command',
+                'New-Item -ItemType Junction -Path junction -Target (Join-Path (Get-Location) target) | Out-Null' ], $root);
+            $formatter = new Formatter($root);
+            $this->assertSame('EXTENSION_UNSAFE_PATH', $formatter->formatFile('junction/input.php')->getDiagnostics()[ 0 ][ 'code' ]);
+            $this->assertSame('EXTENSION_UNSAFE_PATH', $formatter->formatString('<?php return [1];', [ 'extensions'=>[ 'junction/bundle.json' ] ])->getDiagnostics()[ 0 ][ 'code' ]);
+            $this->assertSame('<?php return [1];', file_get_contents($root . '/target/input.php'));
+        } finally {
+            if (is_dir($root . '/junction'))
+                rmdir($root . '/junction');
+            unlink($root . '/target/input.php');
+            unlink($root . '/target/bundle.json');
+            rmdir($root . '/target');
+            rmdir($root);
+        }
+    }
 }
