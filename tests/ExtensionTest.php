@@ -39,6 +39,41 @@ final class ExtensionTest extends TestCase
         }
     }
 
+    public function test_api_binary_interpolation_in_native_and_opt_in_core(): void
+    {
+        $root = realpath(sys_get_temp_dir()) . '/bs-ext-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        try {
+            file_put_contents($root . '/bundle.json', '{"schemaVersion":1,"namespace":"team","customRules":{"comma":{"operation":"space_after_comma","spaces":1}}}');
+            $formatter = new Formatter($root);
+            $source = '<?php $s=b"$items[0]"; $t=B"{$items[1]}"; $a=[1,2];';
+            $cases = [
+                [ [], '<?php $s=b"$items[0]"; $t=B"{$items[1]}"; $a=[ 1,2 ];' ],
+                [ [ 'extensions' => [ 'bundle.json' ], 'customRules' => (object) [ 'team:comma' => true ] ],
+                    '<?php $s=b"$items[0]"; $t=B"{$items[1]}"; $a=[ 1, 2 ];' ],
+            ];
+            foreach ($cases as [ $options, $expected ]) {
+                file_put_contents($root . '/input.php', $source);
+                $direct = $formatter->formatString($source, $options);
+                $this->assertSame('changed', $direct->getStatus());
+                $this->assertSame($expected, $direct->getOutput());
+                $preview = $formatter->formatFile('input.php', $options);
+                $this->assertSame($expected, $preview->getOutput());
+                $this->assertFalse($preview->getWritten());
+                $this->assertSame($source, file_get_contents($root . '/input.php'));
+                $apply = $formatter->applyFile('input.php', $options);
+                $this->assertTrue($apply->getWritten());
+                $this->assertSame($expected, file_get_contents($root . '/input.php'));
+                $this->assertSame('unchanged', $formatter->formatFile('input.php', $options)->getStatus());
+                $this->assertSame('unchanged', $formatter->formatString($expected, $options)->getStatus());
+            }
+        } finally {
+            unlink($root . '/input.php');
+            unlink($root . '/bundle.json');
+            rmdir($root);
+        }
+    }
+
     public function test_bundle_graph_resolution_and_public_catalog(): void
     {
         $root = realpath(sys_get_temp_dir()) . '/bs-ext-' . bin2hex(random_bytes(8));

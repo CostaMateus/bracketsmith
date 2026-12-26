@@ -593,6 +593,44 @@ PHP,
         }
     }
 
+    public function test_binary_interpolation_preserves_strings_and_resumes_native_formatting(): void
+    {
+        $cases = [
+            '$s=b"$items[0]"',
+            '$s=B"$items[0]"',
+            '$s=b"{$items[0]}"',
+            '$s=B"{$items[0]}"',
+            '$s=b"{$obj->method(B"inner $items[0]")} tail $items[1]"',
+            '$s="{$obj->method(b"inner $items[0]")} tail $items[1]"',
+            '$s=b"{$obj->method("inner $items[0]")} tail $items[1]"',
+            '$s=b"literal"; $t=B\'literal\'',
+        ];
+        foreach ($cases as $expression) {
+            $source = '<?php '.$expression.'; $outside=[1,2];';
+            $expected = '<?php '.$expression.'; $outside=[ 1,2 ];';
+            token_get_all($source, TOKEN_PARSE);
+            $native = new \BracketSmith\Formatter\BracketFormatter();
+            $this->assertSame($expected, $native->format($source), $expression);
+            $this->assertSame($expected, $native->format($expected), $expression);
+        }
+    }
+
+    public function test_cli_binary_interpolation_check_apply_and_idempotence(): void
+    {
+        $source = '<?php $s=b"$items[0]"; $t=B"{$items[1]}"; $a=[1,2];';
+        $expected = '<?php $s=b"$items[0]"; $t=B"{$items[1]}"; $a=[ 1,2 ];';
+        file_put_contents('example.php', $source);
+        touch('example.php', 1000000000);
+        $this->assertSame(2, $this->cli([ '--check', '--output=json', 'example.php' ])[ 0 ]);
+        $this->assertSame($source, file_get_contents('example.php'));
+        $this->assertSame(1000000000, filemtime('example.php'));
+        $this->assertSame(0, $this->cli([ '--dry-run', 'example.php' ])[ 0 ]);
+        $this->assertSame($source, file_get_contents('example.php'));
+        $this->assertSame(0, $this->cli([ 'example.php' ])[ 0 ]);
+        $this->assertSame($expected, file_get_contents('example.php'));
+        $this->assertSame(0, $this->cli([ '--check', 'example.php' ])[ 0 ]);
+    }
+
     public function test_invalid_formatted_php_is_not_written_or_reported_as_success(): void
     {
         $input = '<?php $array=[1,2;';

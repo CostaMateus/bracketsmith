@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (0.8.1)
+
+- fix(core): preserve binary-prefixed string interpolation and resume bracket formatting after the closing quote.
+
 ## 0.8.0 - 2026-12-26
 
 - feat(extensions): add explicit versioned declarative bundles, shared presets, deterministic inheritance and native whitespace rules.

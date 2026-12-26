@@ -251,6 +251,41 @@ PHP
     file_put_contents('app/file.php', $original);
     verify(true, $formatter->applyFile('app/file.php', $options)->getWritten(), 'Explicit API write');
     verify($preview->getOutput(), file_get_contents('app/file.php'), 'API final write bytes');
+    // Binary-prefixed interpolation must survive the native pass (including Full).
+    $binarySource = <<<'PHP'
+<?php
+
+$s = b"$items[0]";
+$t = B"{$items[1]}";
+$a = [1,2];
+
+PHP;
+    $binaryExpected = <<<'PHP'
+<?php
+
+$s = b"$items[0]";
+$t = B"{$items[1]}";
+$a = [ 1, 2 ];
+
+PHP;
+    // The pinned Full preset normalizes simple interpolation; preserve its existing rule.
+    if ($mode === 'full')
+        $binaryExpected = str_replace('b"$items[0]"', '"{$items[0]}"', $binaryExpected);
+    file_put_contents('app/file.php', $binarySource);
+    $binaryPreview = $formatter->formatFile('app/file.php', $options);
+    verify('changed', $binaryPreview->getStatus(), 'Binary interpolation preview');
+    verify($binaryExpected, $binaryPreview->getOutput(), 'Binary interpolation exact bytes');
+    verify(false, $binaryPreview->getWritten(), 'Binary interpolation read-only preview');
+    verify($binarySource, file_get_contents('app/file.php'), 'Binary interpolation original retained');
+    verify($binaryExpected, $formatter->formatString($binarySource, $options, 'file.php')->getOutput(), 'Binary interpolation string API');
+    cli([ '--check', '--output=json', 'app/file.php' ], 2);
+    cli([ 'app/file.php' ], 0);
+    verify($binaryExpected, file_get_contents('app/file.php'), 'Binary interpolation CLI bytes');
+    cli([ '--check', 'app/file.php' ], 0);
+    verify('unchanged', $formatter->formatFile('app/file.php', $options)->getStatus(), 'Binary interpolation idempotent');
+    file_put_contents('app/file.php', $binarySource);
+    verify(true, $formatter->applyFile('app/file.php', $options)->getWritten(), 'Binary interpolation explicit apply');
+    verify($binaryExpected, file_get_contents('app/file.php'), 'Binary interpolation apply bytes');
     file_put_contents('bundle.json', '{"schemaVersion":1,"namespace":"team","presets":{"x":{"extends":["team:x"]}}}');
     cli([ '--list-rules', '--with-extensions', '--output=json' ], 1);
     verify(0, $formatter->listRules()[ 'customRules' ] ? 1 : 0, 'Explicit catalog does not load project configuration');
