@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (0.7.0)
+
+- perf(full): batch syntax validation on proven runtimes and memoize successful exact-byte checks within a run.
+- feat(git): add opt-in dirty and merge-base changed-since selection without index writes.
+- feat(cache): add an opt-in, exact-set Full convergence proof in private account storage.
+- feat(cli): add cache and selection metadata to JSON v1 only when requested.
+- test(ci): cover incremental selection and account cache safety in consumer checks.
+
+
 ## 0.6.0 - 2026-12-25
 
 - Add read-only unified diffs and versioned JSON reporting without changing default formatting behavior or exit codes.
