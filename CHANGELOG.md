@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.7.1)
+## 0.7.1 - 2026-12-26
 
 - fix(full): bound PHP subprocess memory and report exhaustion as an operational failure.
 
