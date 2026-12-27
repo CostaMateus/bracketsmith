@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 - 2026-12-26
+
+- test(contracts): pin public PHP interfaces, exact native bytes and deterministic Core properties.
+- test(security): cover invalid API requests and invocation isolation without changing public behavior.
+- test(consumers): verify native byte fixtures through installed Composer consumers.
+- docs(contracts): document public contracts and internal effect boundaries.
+- test(performance): compare cache phases for both baseline and candidate and report paired medians and dispersion.
+
 ## 0.8.1 - 2026-12-26
 
 - fix(core): preserve binary-prefixed string interpolation and resume bracket formatting after the closing quote.

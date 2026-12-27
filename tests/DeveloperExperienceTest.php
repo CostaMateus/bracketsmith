@@ -142,6 +142,34 @@ final class DeveloperExperienceTest extends TestCase
         $this->assertContains('exclude', $r[ 'omissions' ]);
     }
 
+    public function test_import_and_opt_in_configuration_size_boundaries(): void
+    {
+        $path = $this->directory . '/source.json';
+        $import = '{"rules":{"single_quote":true}}';
+        foreach ([ 1048576 => 0, 1048577 => 1 ] as $size => $expected) {
+            $bytes = str_pad($import, $size);
+            file_put_contents($path, $bytes);
+            [ $code, $out ] = $this->command([ '--import-php-cs-fixer=source.json', '--output=json' ]);
+            $this->assertSame($expected, $code, $out);
+            $this->assertSame($bytes, file_get_contents($path));
+            $this->assertFileDoesNotExist($this->directory . '/bracketsmith.json');
+        }
+        $config = '{"format":{"extensions":[]}}';
+        $configPath = $this->directory . '/bracketsmith.json';
+        file_put_contents($this->directory . '/input.php', '<?php return [1];');
+        foreach ([ 262144 => 2, 262145 => 1 ] as $size => $expected) {
+            $bytes = str_pad($config, $size);
+            file_put_contents($configPath, $bytes);
+            [ $code, $out ] = $this->command([ '--check', '--output=json', 'input.php' ]);
+            $this->assertSame($expected, $code, $out);
+            $this->assertSame($bytes, file_get_contents($configPath));
+            $this->assertSame('<?php return [1];', file_get_contents($this->directory . '/input.php'));
+        }
+        file_put_contents($configPath, str_pad('{}', 262145));
+        [ $code, $out ] = $this->command([ '--check', '--output=json', 'input.php' ]);
+        $this->assertSame(2, $code, $out);
+    }
+
     public function test_import_literal_options_and_rejects_duplicates_or_unsupported_rules(): void
     {
         $path = $this->directory . '/fixer.php';
