@@ -17,6 +17,7 @@ final class InvocationIsolationTest extends TestCase
         $cwd = getcwd();
         $root = realpath(sys_get_temp_dir()) . '/bs-invocation-' . bin2hex(random_bytes(8));
         mkdir($root);
+        $root = realpath($root);
         chdir($root);
         $source = '<?php return [1];';
         file_put_contents('input.php', $source);

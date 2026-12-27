@@ -48,13 +48,21 @@ final class PublicContractTest extends TestCase
                         ($parameter->isDefaultValueAvailable() ? '=' . json_encode($parameter->getDefaultValue()) : '');
                 }
                 $this->assertSame($expected, $actual, $name . '::' . $method);
-                $this->assertSame($return, (string) $reflection->getReturnType(), $name . '::' . $method);
+                $this->assertSame($return, self::typeName($reflection->getReturnType()), $name . '::' . $method);
             }
         }
         $result = (new Formatter(realpath(__DIR__)))->formatString('<?php return [1];');
         $this->assertSame('<?php return [ 1 ];', $result->getOutput());
         $this->assertSame([ 'schemaVersion' => 1, 'status' => 'changed', 'changed' => true,
             'written' => false, 'exitCode' => 0, 'diagnostics' => [] ], $result->toArray());
+    }
+
+    private static function typeName(?\ReflectionType $type): string
+    {
+        if (!$type instanceof \ReflectionNamedType)
+            return (string) $type;
+        $name = $type->getName();
+        return ($type->allowsNull() && $name !== 'mixed' && $name !== 'null' ? '?' : '') . $name;
     }
 
     public function test_invalid_source_and_options_return_no_intermediate_output(): void
