@@ -7,7 +7,7 @@ final class BracketFormatter
 {
     public function format( string $content ) : string
     {
-        $tokens = token_get_all( $content );
+        $tokens = \BracketSmith\Formatter\Tokenizer::read( $content );
         $result = "";
         $pending = "";
         // Hold only trailing horizontal whitespace; never trim the accumulated prefix.

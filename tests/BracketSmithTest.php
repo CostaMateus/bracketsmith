@@ -136,6 +136,20 @@ class BracketSmithTest extends TestCase
         $this->assertSame('escaped-bytes', json_decode($out, true)[ 'result' ][ 'files' ][ 0 ][ 'pathEncoding' ]);
     }
 
+    public function test_malformed_source_never_emits_raw_tokenizer_controls(): void
+    {
+        $input = "<?php \x1b[0m; \$a=[1];";
+        file_put_contents('malformed.php', $input);
+        [ $code, $out, $error ] = $this->cli([ '--check', 'malformed.php' ]);
+        $this->assertSame(1, $code);
+        $this->assertStringNotContainsString("\x1b", $out . $error);
+        [ $code, $out, $error ] = $this->cli([ '--check', '--output=json', 'malformed.php' ]);
+        $this->assertSame(1, $code);
+        $this->assertSame('', $error);
+        $this->assertSame('INVALID_SYNTAX', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
+        $this->assertSame($input, file_get_contents('malformed.php'));
+    }
+
     public function test_check_reports_all_differences_without_writing(): void
     {
         mkdir('source files');

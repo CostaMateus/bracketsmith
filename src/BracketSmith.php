@@ -366,7 +366,7 @@ class BracketSmith
 
             if ( $content !== $new_content )
             {
-                token_get_all( $new_content, TOKEN_PARSE );
+                \BracketSmith\Formatter\Tokenizer::read( $new_content, TOKEN_PARSE );
                 if ( ! $this->dry_run && ! $this->checking )
                 {
                     $writer->replace( $target, $path, $content, $new_content, $snapshot );

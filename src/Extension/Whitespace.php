@@ -77,7 +77,7 @@ final class Whitespace
         $group = '';
         $kind = null;
         $attribute = defined('T_ATTRIBUTE') ? constant('T_ATTRIBUTE') : -1;
-        foreach (token_get_all($source) as $token) {
+        foreach (\BracketSmith\Formatter\Tokenizer::read($source) as $token) {
             $id = is_array($token) ? $token[ 0 ] : $token;
             $bytes = is_array($token) ? $token[ 1 ] : $token;
             if (!$stack) {

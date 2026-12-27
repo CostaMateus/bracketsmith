@@ -4,7 +4,7 @@
 
 - perf(core): avoid rescanning accumulated output for closing brackets.
 - fix(security): confine implicit Core paths to the project root while retaining deliberate trusted legacy selections.
-- fix(reporting): escape untrusted terminal controls in human-readable diagnostics.
+- fix(reporting): escape untrusted terminal controls in human-readable diagnostics and fail safely on tokenizer warnings.
 - ci(compatibility): add an aggregate gate, isolated experimental jobs, PR concurrency and a staged smoke-test policy.
 
 ## 0.9.1 - 2026-12-26
