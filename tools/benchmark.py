@@ -39,7 +39,10 @@ if any(Path(folder).is_absolute() or ".." in Path(folder).parts for folder in ar
 original = hashes(corpus)
 results = []
 report = {"php": subprocess.check_output([args.php, "--version"], text=True).splitlines()[0],
-          "platform": os.name, "corpus": corpus.name, "hashes": original, "runs": results}
+          "platform": os.name, "corpus": corpus.name, "hashes": original, "runs": results,
+          "target": args.target, "paths": args.paths, "proxies": proxies,
+          "versions": {role: subprocess.check_output([args.php, proxy, "--version"], text=True)
+                       for role, proxy in proxies.items()}}
 
 
 def save():
@@ -61,7 +64,7 @@ for rep in range(args.repetitions):
                 if mode == "legacy":
                     flags += ["--preset=bracketsmith-legacy", "--allow-risky"]
                 cmd = [args.php, proxies[version], *flags, "--output=json", *args.paths]
-                record = {"rep": rep, "mode": mode, "version": version}
+                record = {"rep": rep, "mode": mode, "version": version, "flags": flags}
                 def run(phase, extra=(), env=None):
                     start = time.perf_counter()
                     proc = subprocess.run(cmd + list(extra), cwd=root, env=env,
@@ -72,6 +75,7 @@ for rep in range(args.repetitions):
                         raise RuntimeError(f"{phase}: {proc.stderr!r} {proc.stdout!r}")
                 run("cold")
                 pair[version] = hashes(root)
+                record["output_hashes"] = pair[version]
                 run("clean", ["--check"])
                 assert hashes(root) == pair[version]
                 if mode != "core" and os.name == "posix":

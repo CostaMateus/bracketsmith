@@ -76,6 +76,10 @@ try {
         file_put_contents('conformance.php', $input);
         $check = json_decode(cli([ '--core', '--check', '--output=json', 'conformance.php' ], $input === $expected ? 0 : 2), true, 32, JSON_THROW_ON_ERROR);
         verify(1, $check[ 'schemaVersion' ], $name . ' JSON version');
+        verify($input === $expected ? 'ok' : 'changes_required', $check[ 'status' ], $name . ' JSON status');
+        verify($input === $expected ? 0 : 2, $check[ 'exitCode' ], $name . ' JSON exit');
+        verify([ 'processed' => 1, 'changed' => $input === $expected ? 0 : 1 ], $check[ 'result' ][ 'stats' ], $name . ' JSON counts');
+        verify($fixture[ 'diagnostics' ], $check[ 'diagnostics' ], $name . ' diagnostics');
         verify($input, file_get_contents('conformance.php'), $name . ' check preserves source');
         cli([ '--core', '--dry-run', 'conformance.php' ], 0);
         verify($input, file_get_contents('conformance.php'), $name . ' dry-run preserves source');
@@ -214,6 +218,17 @@ PHP
         verify( '<?php return [9];', file_get_contents( 'app/file.php' ), 'Concurrent edit retained' );
         verify( [], glob( 'app/bsm*' ) ?: [], 'Concurrent failure cleanup' );
         unlink( 'inject.php' );
+
+        // A later replacement failure is not a multi-file transaction.
+        file_put_contents('app/file.php', $original);
+        file_put_contents('app/second.php', $original);
+        file_put_contents('inject.php', '<?php namespace BracketSmith; function rename($from,$to) { return basename($to) === "second.php" ? false : \\rename($from,$to); }');
+        $partial = json_decode(cli([ '--output=json', 'app/file.php', 'app/second.php' ], 1, [ '-d', 'auto_prepend_file=./inject.php' ]), true, 32, JSON_THROW_ON_ERROR);
+        verify('error', $partial[ 'status' ], 'Partial replacement error status');
+        verify("<?php\n\nreturn [ 1, 2 ];\n", str_replace("\r\n", "\n", file_get_contents('app/file.php')), 'Earlier confirmed replacement remains');
+        verify($original, file_get_contents('app/second.php'), 'Later failed replacement preserves source');
+        verify([], glob('app/bsm*') ?: [], 'Partial replacement cleanup');
+        unlink('inject.php');
 
         // Controlled regression: unsafe byte-count and PHP upgrade rules are not
         // silently applied by the default preset.

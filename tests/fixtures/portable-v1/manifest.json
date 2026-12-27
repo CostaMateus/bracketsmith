@@ -413,7 +413,7 @@
             ]
         },
         {
-            "path": "a/unsafe.json",
+            "path": "a/unsafe\u0085.json",
             "status": "error",
             "exitCode": 1,
             "diagnostics": [

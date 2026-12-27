@@ -27,10 +27,12 @@ final class CoreConformanceTest extends TestCase
             token_get_all($expected, TOKEN_PARSE);
             $this->assertSame($expected, $native->format($input), $name);
             $this->assertSame($expected, $native->format($expected), $name);
-            $result = $api->formatString($input);
+            $result = $api->formatString($input, $fixture[ 'options' ]);
             $this->assertSame($fixture[ 'status' ], $result->getStatus(), $name);
             $this->assertSame($expected, $result->getOutput(), $name);
             $this->assertFalse($result->getWritten(), $name);
+            $this->assertSame($fixture[ 'exitCode' ], $result->getExitCode(), $name);
+            $this->assertSame($fixture[ 'diagnostics' ], $result->getDiagnostics(), $name);
         }
     }
 
