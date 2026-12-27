@@ -146,6 +146,78 @@ try {
         expect( 'bypassed', $r[ 'result' ][ 'cache' ][ 'status' ], 'Project cache path refused' );
         expect( 'CACHE_UNAVAILABLE', $r[ 'diagnostics' ][ 0 ][ 'code' ], 'Unsafe cache warning' );
     }
+    // Distinct POSIX names must never alias a directory separator in strict selection.
+    if (!$windows) {
+        mkdir('identity');
+        mkdir('identity/sub');
+        $literal = 'identity/sub\\f.php';
+        $normal = 'identity/sub/f.php';
+        $dirty = '<?php return [9];';
+        file_put_contents($literal, '<?php return [ 8 ];');
+        file_put_contents($normal, '<?php return [ 9 ];');
+        git([ 'add', '--', $literal, $normal ]);
+        git([ '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'identity fixture' ]);
+        git([ 'tag', 'identity-base' ]);
+        file_put_contents($normal, $dirty);
+        $index = hash_file('sha256', '.git/index');
+        $before = [ hash_file('sha256', $literal), hash_file('sha256', $normal), filemtime($literal), filemtime($normal) ];
+        foreach ([ '--dirty', '--changed-since=identity-base' ] as $selection) {
+            foreach ([ [], [ '--check' ], [ '--dry-run' ], [ '--diff' ] ] as $operation) {
+                $args = array_merge([ $selection, '--' . $argv[ 2 ] ], $operation, [ $literal ]);
+                expect('PATH_REJECTED', cli($args, 1)[ 'diagnostics' ][ 0 ][ 'code' ], 'Ambiguous incremental scope refused');
+                expect($index, hash_file('sha256', '.git/index'), 'Ambiguous scope preserves index');
+            }
+        }
+        if ($argv[ 2 ] === 'full' && PHP_VERSION_ID < 80600) {
+            putenv($variable . '=' . $cache);
+            // Establish a successful proof for the unambiguous file.
+            cli([ '--full', '--cache', $normal ], 0);
+            $proof = glob($cache . '/bracketsmith/v1/*.json');
+            expect(1, count($proof), 'Normal cache proof exists');
+            $proofHash = hash_file('sha256', $proof[ 0 ]);
+            file_put_contents($normal, $dirty);
+            $before[ 1 ] = hash_file('sha256', $normal);
+            clearstatcache();
+            $before[ 3 ] = filemtime($normal);
+            foreach ([ [ $literal, $normal ], [ $normal, $literal ], [ 'identity' ] ] as $paths) {
+                foreach ([ [], [ '--check' ], [ '--dry-run' ], [ '--diff' ] ] as $operation) {
+                    $args = array_merge([ '--full', '--cache' ], $operation, $paths);
+                    expect('PATH_REJECTED', cli($args, 1)[ 'diagnostics' ][ 0 ][ 'code' ], 'Ambiguous Full selection rejected');
+                    expect($proofHash, hash_file('sha256', $proof[ 0 ]), 'Rejected selection preserves cache proof');
+                }
+            }
+            // The old selector also accepted a symbolic alias for a different path.
+            $alias = 'identity/sub\\alias.php';
+            $aliasTarget = 'identity/sub/alias.php';
+            file_put_contents($aliasTarget, $dirty);
+            if (function_exists('symlink') && @symlink('sub/alias.php', $alias)) {
+                expect('PATH_REJECTED', cli([ '--full', $alias ], 1)[ 'diagnostics' ][ 0 ][ 'code' ], 'Symbolic alias rejected');
+                expect($dirty, file_get_contents($aliasTarget), 'Symbolic target untouched');
+            }
+            // The physical project root must not alias a separate directory.
+            mkdir('boundary');
+            mkdir('boundary/root');
+            mkdir('boundary\\root');
+            $outside = $root . '/boundary/root/external.php';
+            file_put_contents($outside, $dirty);
+            chdir('boundary\\root');
+            foreach ([ [], [ '--check' ], [ '--dry-run' ], [ '--diff' ] ] as $operation) {
+                $args = array_merge([ '--full', '--cache' ], $operation, [ $outside ]);
+                expect('PATH_REJECTED', cli($args, 1)[ 'diagnostics' ][ 0 ][ 'code' ], 'Ambiguous root rejected');
+                expect($dirty, file_get_contents($outside), 'External source untouched');
+            }
+            chdir($root);
+        }
+        clearstatcache();
+        expect($before, [ hash_file('sha256', $literal), hash_file('sha256', $normal), filemtime($literal), filemtime($normal) ], 'Rejected paths preserve content and mtime');
+        expect($index, hash_file('sha256', '.git/index'), 'Rejected paths preserve index');
+        // Remove this dedicated fixture before later tests of normal Git status.
+        git([ 'rm', '-q', '-f', '--', $literal, $normal ]);
+        git([ '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'remove identity fixture' ]);
+        // Deleted literal path is no longer a candidate after commit.
+        removeTree('identity');
+    }
+
     // Extension resolution must precede Git and never reuse a cache proof.
     file_put_contents('bundle.json', '{"schemaVersion":1,"namespace":"team","presets":{"standard":{"extends":["bracketsmith"],"customRules":{"team:comma":true}}},"customRules":{"comma":{"operation":"space_after_comma","spaces":1}}}');
     $full = $argv[ 2 ] === 'full';

@@ -17,6 +17,7 @@ final class FullFileFinder
         $canonical = realpath( $root );
         if ( $canonical === false || ! is_dir( $canonical ) )
             throw new RuntimeException( 'Cannot resolve the project root.' );
+        $this->requireUnambiguous( $canonical );
         $this->root = $this->normalize( $canonical );
         $this->exclude = $exclude;
     }
@@ -34,7 +35,10 @@ final class FullFileFinder
 
     public function scope( string $path ) : string
     {
+        $this->requireUnambiguous( $path );
         $real = realpath( $path );
+        if ( $real !== false )
+            $this->requireUnambiguous( $real );
         $canonical = $real === false ? null : $this->normalize( $real );
         $relative = $canonical === null ? null : $this->relative( $canonical );
         if ( $relative === null || $this->hasLink( $path, $canonical ) || $this->protected( $relative, is_dir( $path ) ) )
@@ -51,8 +55,18 @@ final class FullFileFinder
 
     private function normalize( string $path ) : string
     {
-        $path = str_replace( '\\', '/', $path );
+        if ( DIRECTORY_SEPARATOR === '\\' )
+            $path = str_replace( '\\', '/', $path );
         return rtrim( $path, '/' ) ?: '/';
+    }
+
+    // POSIX permits literal backslashes in names. The strict selector and
+    // downstream tools must never reinterpret them as directory separators.
+    // Fail closed rather than silently omit a potentially selected PHP file.
+    private function requireUnambiguous( string $path ) : void
+    {
+        if ( DIRECTORY_SEPARATOR !== '\\' && strpos( $path, '\\' ) !== false )
+            throw new RuntimeException( 'Invalid, protected or missing full-mode path: ' . $path );
     }
 
     private function key( string $path ) : string
@@ -85,6 +99,8 @@ final class FullFileFinder
 
     private function visit( string $path, bool $explicit ) : void
     {
+        if ( $explicit )
+            $this->requireUnambiguous( $path );
         clearstatcache( true );
         $real = realpath( $path );
         $canonical = $real === false ? null : $this->normalize( $real );
@@ -97,6 +113,9 @@ final class FullFileFinder
                 throw new RuntimeException( 'Invalid, protected or missing full-mode path: ' . $path );
             return;
         }
+        // Never deduplicate or stage an eligible but ambiguous entry.
+        $this->requireUnambiguous( $path );
+        $this->requireUnambiguous( $canonical );
         if ( $directory ) {
             $iterator = new FilesystemIterator( $path, FilesystemIterator::SKIP_DOTS );
             foreach ( $iterator as $item )

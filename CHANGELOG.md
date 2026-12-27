@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1 - 2026-12-26
+
+- fix(filesystem): reject ambiguous POSIX paths in strict file selection without aliasing distinct filesystem identities. Preserve Windows separator handling, legacy Core, and read-only Git/cache boundaries.
+- test(security): verify ambiguous scopes, path aliases, project boundaries, preview/apply effects and cache proof preservation through installed consumers.
+
 ## 0.9.0 - 2026-12-26
 
 - test(contracts): pin public PHP interfaces, exact native bytes and deterministic Core properties.
