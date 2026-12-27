@@ -68,6 +68,48 @@ final class PublicContractTest extends TestCase
         return ($type->allowsNull() && $name !== 'mixed' && $name !== 'null' ? '?' : '') . $name;
     }
 
+    public function test_legacy_consumer_named_arguments_and_subclass_dispatch(): void
+    {
+        $root = realpath(sys_get_temp_dir()) . '/bs-legacy-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $file = $root . '/input.php';
+        $source = '<?php return [1];';
+        file_put_contents($file, $source);
+        try {
+            // Keep the source of this test parseable on PHP 7.4.
+            $smith = PHP_VERSION_ID >= 80000
+                ? eval('return new \\BracketSmith\\BracketSmith(dry_run: true, verbose: false);')
+                : new BracketSmith(true, false);
+            $this->assertSame($smith, $smith->setInclude([ $file ]));
+            ob_start();
+            try {
+                $this->assertTrue(PHP_VERSION_ID >= 80000
+                    ? eval('return $smith->run(files_from_cli: []);')
+                    : $smith->run());
+                $this->assertSame([ 'processed' => 1, 'changed' => 1 ], $smith->getStats());
+                $this->assertTrue($smith->check([ $file ]));
+                $this->assertSame([ 'processed' => 1, 'changed' => 1 ], $smith->getStats());
+            } finally {
+                ob_end_clean();
+            }
+            $subclass = new class extends BracketSmith {
+                public array $visited = [];
+                public function processFile(string $path): bool
+                {
+                    $this->visited[] = $path;
+                    return false;
+                }
+            };
+            $this->assertFalse($subclass->processDirectory($root));
+            $this->assertCount(1, $subclass->visited);
+            $this->assertSame(realpath($file), realpath($subclass->visited[ 0 ]));
+            $this->assertSame($source, file_get_contents($file));
+        } finally {
+            unlink($file);
+            rmdir($root);
+        }
+    }
+
     public function test_invalid_source_and_options_return_no_intermediate_output(): void
     {
         $api = new Formatter(realpath(__DIR__));
