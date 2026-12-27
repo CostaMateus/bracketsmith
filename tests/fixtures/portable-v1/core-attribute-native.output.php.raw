@@ -1,0 +1,1 @@
+<?php #[Example([1])] class X { public $a=[ 2 ]; }

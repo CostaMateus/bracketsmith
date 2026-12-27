@@ -62,6 +62,29 @@ try {
     verify( true, strpos( $dx[ 'result' ][ 'files' ][ 0 ][ 'diff' ], '+<?php return [ 1,2 ];' ) !== false, 'Core diff' );
     verify( $original, file_get_contents( 'app/file.php' ), 'Native preview unchanged' );
 
+    // Exact native bytes must survive the installed CLI on both platforms.
+    $fixtureRoot = dirname(__DIR__) . '/fixtures/portable-v1/';
+    $manifest = json_decode(file_get_contents($fixtureRoot . 'manifest.json'), true, 32, JSON_THROW_ON_ERROR);
+    foreach ($manifest[ 'coreFixtures' ] as $fixture) {
+        if (version_compare(PHP_VERSION, $fixture[ 'minimumPhp' ], '<'))
+            continue;
+        $input = file_get_contents($fixtureRoot . $fixture[ 'input' ]);
+        $expected = file_get_contents($fixtureRoot . $fixture[ 'output' ]);
+        $name = $fixture[ 'name' ];
+        verify($fixture[ 'inputSha256' ], hash('sha256', $input), $name . ' input digest');
+        verify($fixture[ 'outputSha256' ], hash('sha256', $expected), $name . ' output digest');
+        file_put_contents('conformance.php', $input);
+        $check = json_decode(cli([ '--core', '--check', '--output=json', 'conformance.php' ], $input === $expected ? 0 : 2), true, 32, JSON_THROW_ON_ERROR);
+        verify(1, $check[ 'schemaVersion' ], $name . ' JSON version');
+        verify($input, file_get_contents('conformance.php'), $name . ' check preserves source');
+        cli([ '--core', '--dry-run', 'conformance.php' ], 0);
+        verify($input, file_get_contents('conformance.php'), $name . ' dry-run preserves source');
+        cli([ '--core', 'conformance.php' ], 0);
+        verify($expected, file_get_contents('conformance.php'), $name . ' exact output');
+        cli([ '--core', '--check', 'conformance.php' ], 0);
+    }
+    unlink('conformance.php');
+
     if ( $mode === 'core' ) {
         cli( [ '--full' ], 1 );
         verify( $original, file_get_contents( 'app/file.php' ), 'Missing engine leaves file intact' );
