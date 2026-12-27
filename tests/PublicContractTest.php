@@ -48,7 +48,10 @@ final class PublicContractTest extends TestCase
                         ($parameter->isDefaultValueAvailable() ? '=' . json_encode($parameter->getDefaultValue()) : '');
                 }
                 $this->assertSame($expected, $actual, $name . '::' . $method);
-                $this->assertSame($return, self::typeName($reflection->getReturnType()), $name . '::' . $method);
+                $declaring = $reflection->getDeclaringClass()->getName();
+                $actualReturn = self::typeName($reflection->getReturnType());
+                $this->assertSame($return === 'self' ? $declaring : $return,
+                    $actualReturn === 'self' ? $declaring : $actualReturn, $name . '::' . $method);
             }
         }
         $result = (new Formatter(realpath(__DIR__)))->formatString('<?php return [1];');
