@@ -146,7 +146,7 @@ final class ExecutionReport
             if ($this->diff && isset($result[ 'stats' ]))
                 echo sprintf("%d files processed; %d would change.\n", $result[ 'stats' ][ 'processed' ], $result[ 'stats' ][ 'changed' ]);
             foreach ($this->diagnostics as $diagnostic)
-                fwrite(STDERR, $diagnostic[ 'code' ] . ': ' . $diagnostic[ 'message' ] . "\n");
+                fwrite(STDERR, ConsoleReporter::safe($diagnostic[ 'code' ] . ': ' . $diagnostic[ 'message' ]) . "\n");
         }
         return $code;
     }

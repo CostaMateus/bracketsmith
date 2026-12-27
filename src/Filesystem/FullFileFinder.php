@@ -48,6 +48,45 @@ final class FullFileFinder
         return $relative;
     }
 
+    // Legacy Core keeps its file types and lexical reporting, but implicit
+    // selections share the strict physical-root and link boundary.
+    public function coreTarget( string $path ) : string
+    {
+        \BracketSmith\Extension\SafePath::localInput( $path );
+        $this->requireUnambiguous( $path );
+        clearstatcache( true );
+        $real = realpath( $path );
+        if ( $real !== false )
+            $this->requireUnambiguous( $real );
+        $canonical = $real === false ? null : $this->normalize( $real );
+        $relative = $canonical === null ? null : $this->relative( $canonical );
+        if ( $relative === null || $this->hasLink( $path, $canonical ) || $this->protected( $relative, is_dir( $path ) )
+            || ( ! is_dir( $path ) && ! is_file( $path ) ) )
+            throw new RuntimeException( 'Invalid, protected or missing full-mode path: ' . $path );
+        if ( ! is_dir( $path ) ) {
+            $stat = @stat( $real );
+            if ( $stat === false || $stat[ 'nlink' ] !== 1 )
+                throw new RuntimeException( 'Cannot select file or file has multiple hard links: ' . $path );
+        }
+        if ( DIRECTORY_SEPARATOR === '\\' ) {
+            try {
+                \BracketSmith\Extension\SafePath::windowsIdentity( $real, !is_dir( $real ) );
+            } catch ( \Throwable $error ) {
+                throw new RuntimeException( 'Invalid, protected or missing full-mode path: ' . $path, 0, $error );
+            }
+        }
+        return $real;
+    }
+
+    public function coreProtected( string $path, bool $directory ) : bool
+    {
+        $absolute = $this->normalize( $path );
+        if ( ! preg_match( '~^(?:/|[A-Za-z]:/)~', $absolute ) )
+            $absolute = rtrim( $this->root, '/' ) . '/' . $absolute;
+        $relative = $this->relative( $absolute );
+        return $relative !== null && $this->protected( $relative, $directory );
+    }
+
     public function excludedCandidate( string $path ) : bool
     {
         return $this->protected( $path, false ) || ! preg_match( '/\.php$/D', $path ) || preg_match( '/\.blade\.php$/iD', $path );
