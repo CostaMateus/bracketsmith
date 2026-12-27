@@ -4,12 +4,12 @@ The package uses four related flows with distinct compatibility contracts:
 
 | Flow | Resolution and transformations | Effects |
 | --- | --- | --- |
-| Legacy Core | Configuration/CLI overrides, BracketFormatter; TOKEN_PARSE for changed output | CoreFileFinder, AtomicFileWriter, console/report; legacy paths |
+| Legacy Core | Configuration/CLI overrides, BracketFormatter; TOKEN_PARSE for changed output | CoreFileFinder, AtomicFileWriter, console/report; implicit paths preflighted, trusted explicit legacy paths |
 | Explicit or custom Core | Explicit options or opted-in bundle resolution, CorePipeline, BracketFormatter then Whitespace, syntax validation and convergence | Isolated staged lint; API preview is read-only, apply verifies a single file |
 | CLI Full | Configuration, preset/risk/target, FullFileFinder, FullPipeline; engine, native and custom steps, lint and whole-set convergence | Isolated staging, verify snapshots before replacement; optional Git and cache |
 | API Full | Explicit root/options and virtual filename, FullPipeline::formatSource | Isolated staging, no CLI state or Git/cache; explicit single-file apply |
 
-BracketFormatter tracks attribute groups, interpolation and heredoc contexts
+BracketFormatter buffers trailing horizontal whitespace rather than repeatedly scanning the accumulated output. It tracks attribute groups, interpolation and heredoc contexts
 for square-bracket spacing. Whitespace independently tokenizes source for
 its distinct interval operations and validates significant tokens/protected
 bytes. Combining these without a demonstrated defect would risk changing

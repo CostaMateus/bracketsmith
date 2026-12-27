@@ -92,7 +92,7 @@ source syntax. Unmodified files are not linted by this check.
 Changed files are written completely to a temporary file in the same directory
 and then replaced with `rename`. A temporary-write or replacement failure leaves
 the original intact and returns an error. This requires directory write access
-as well as a writable target. File symlinks resolve to their targets; files with
+as well as a writable target. Explicit legacy Core file symlinks resolve to their targets; files with
 multiple hard links are refused to avoid breaking their shared-file semantics.
 Basic permission bits, owner and group are preserved where supported; extended
 ACLs and other filesystem attributes are not copied by native PHP replacement.
@@ -187,6 +187,18 @@ processed directly in core mode.
 Every path explicitly selected through `include`, `setInclude()` or CLI arguments
 must exist, otherwise processing reports failure. Missing default directories
 remain optional, allowing projects without `lang/` or other standard folders.
+
+Since 0.9.2, implicit Core discovery and repository configuration paths are
+confined to the canonical project root. The complete selection is checked
+before source content is read or changed; unsafe, ambiguous, protected or
+multiply linked paths in the selection fail with `PATH_REJECTED`. Symlinked
+selected paths are rejected. Trusted explicit CLI arguments, direct facade
+calls and programmatic `setInclude()` retain legacy Core path semantics,
+including intentionally selected paths outside the root. Do not run the
+formatter on untrusted code as a substitute for process isolation. Full,
+incremental, custom and explicit API restrictions remain unchanged.
+Human-readable diagnostics escape terminal control characters; JSON and
+safe diff output retain their existing contracts.
 
 Copy `bracketsmith.json.example` to get started. Existing configurations without
 `format` remain in core mode. For example, enable the conservative full preset:
