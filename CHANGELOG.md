@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 - 2026-12-26
 
 - test(contracts): pin public PHP interfaces, exact native bytes and deterministic Core properties.
 - test(security): cover invalid API requests and invocation isolation without changing public behavior.
