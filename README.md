@@ -231,8 +231,12 @@ The working directory is the project root. Full mode selects regular lowercase
 `node_modules`, `storage` and `bootstrap/cache`, even if explicitly included.
 It skips excluded or symlinked entries during traversal and rejects invalid or
 protected explicit paths, paths outside the root and multiply linked files.
-Canonical paths are deduplicated. Core selection and explicit-file behavior
-remain unchanged.
+Canonical paths are deduplicated. On POSIX, strict selection rejects a
+project root, explicit path or eligible traversed entry containing a literal
+backslash instead of treating it as a directory separator. This also applies
+to incremental selection and custom Core flows that use the strict selector.
+Windows directory separators and legacy non-incremental Core behavior remain
+unchanged.
 
 Full mode stages all files in a private temporary directory, validates every
 input with the execution runtime, runs PHP CS Fixer followed by the native

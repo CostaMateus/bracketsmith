@@ -26,7 +26,10 @@ Full filesystem policy in both modes. Only existing PHP files, excluding Blade,
 within the working tree can be selected. Deletions, protected directories,
 nested repositories and submodules are not formatted. Present rename destinations
 are selected. A conflict in scope is an error. A valid empty set processes zero
-files; Full still probes the engine and its rules.
+files; Full still probes the engine and its rules. On POSIX, literal backslashes
+in strict project roots and explicitly selected scopes are rejected rather
+than interpreted as separators. Ambiguous Git candidate paths also fail closed.
+The same strict selector is used for Full outside incremental mode.
 
 Formatting operates on current working-tree bytes, **not** staged blobs. No
 checkout, staging, commit, fetch, or index update is performed. Git is optional
