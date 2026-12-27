@@ -103,14 +103,14 @@ final class Application
                     $report->diagnostic('error', isset($operation) ? 'INVALID_CONFIG' : 'INVALID_ARGUMENT', isset($operation) ? 'Invalid configuration.' : 'Invalid arguments or command combination.');
                 return $report->emit($command, 1, null);
             }
-            fwrite(STDERR, 'BracketSmith: ' . self::safeMessage($e->getMessage()) . "\n");
+            fwrite(STDERR, 'BracketSmith: ' . \BracketSmith\Reporting\ConsoleReporter::safe($e->getMessage()) . "\n");
             return 1;
         } catch (\Throwable $e) {
             if ($json || $report->diff) {
                 $report->failure($e);
                 return $report->emit($command, 1, null);
             }
-            fwrite(STDERR, 'BracketSmith: ' . self::safeMessage($e->getMessage()) . "\n");
+            fwrite(STDERR, 'BracketSmith: ' . \BracketSmith\Reporting\ConsoleReporter::safe($e->getMessage()) . "\n");
             return 1;
         }
     }
@@ -169,13 +169,6 @@ final class Application
             throw new InvalidArgumentException('Invalid or unsupported target PHP.');
         if (strpos($command, 'import-') === 0 && isset($options[ 'allow-risky' ]) && !isset($values[ 'target-php' ]))
             throw new InvalidArgumentException('Risk authorization requires target PHP.');
-    }
-
-    private static function safeMessage(string $message): string
-    {
-        if (!preg_match('//u', $message) || preg_match('/\p{Cc}|\p{Cf}/u', $message))
-            return 'Invalid or unsafe diagnostic text.';
-        return $message;
     }
 
     private static function help(): void

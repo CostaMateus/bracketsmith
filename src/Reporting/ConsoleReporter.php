@@ -21,10 +21,8 @@ final class ConsoleReporter
             self::log( $message );
     }
 
-    private static function safe( string $message ) : string
+    public static function safe( string $message ) : string
     {
-        if ( \BracketSmith\Command\RunContext::$active === null )
-            return $message;
         if ( !preg_match( '//u', $message ) )
             return 'Unrepresentable diagnostic text.';
         return preg_replace_callback( '/[\p{Cc}\p{Cf}]/u', static fn( $match ) =>

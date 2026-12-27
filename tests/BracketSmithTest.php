@@ -43,6 +43,113 @@ class BracketSmithTest extends TestCase
     }
 
 
+    public function test_configured_scope_rejects_external_paths_before_any_write(): void
+    {
+        $outside = tempnam(dirname($this->directory), 'bs-security-');
+        $source = '<?php return [1];';
+        file_put_contents($outside, $source);
+        file_put_contents('inside.php', $source);
+        try {
+            foreach ([ $outside, '../' . basename($outside) ] as $path) {
+                file_put_contents('bracketsmith.json', json_encode([ 'include' => [ 'inside.php', $path ] ]));
+                foreach ([ [], [ '--check' ], [ '--dry-run' ], [ '--diff' ] ] as $args) {
+                    [ $code, $out ] = $this->cli(array_merge($args, [ '--output=json' ]));
+                    $this->assertSame(1, $code);
+                    $report = json_decode($out, true);
+                    $this->assertSame(0, $report[ 'result' ][ 'stats' ][ 'processed' ]);
+                    $this->assertSame('PATH_REJECTED', $report[ 'diagnostics' ][ 0 ][ 'code' ]);
+                    $this->assertSame($source, file_get_contents($outside));
+                    $this->assertSame($source, file_get_contents('inside.php'));
+                }
+            }
+            $this->assertFalse((new BracketSmith())->run());
+            $this->assertSame(2, $this->cli([ '--check', $outside ])[ 0 ]);
+            $this->assertTrue((new BracketSmith())->setInclude([ $outside ])->run());
+            $this->assertSame('<?php return [ 1 ];', file_get_contents($outside));
+        } finally {
+            unlink($outside);
+        }
+    }
+
+    public function test_implicit_directory_rejects_external_file_links_before_writing(): void
+    {
+        mkdir('app');
+        file_put_contents('app/inside.php', '<?php return [1];');
+        $outside = tempnam(dirname($this->directory), 'bs-outside-');
+        file_put_contents($outside, '<?php return [2];');
+        try {
+            if (!@symlink($outside, 'app/alias.php'))
+                $this->markTestSkipped('Symlink unavailable.');
+            [ $code, $out ] = $this->cli([ '--output=json' ]);
+            $this->assertSame(1, $code);
+            $this->assertSame('PATH_REJECTED', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
+            $this->assertSame('<?php return [1];', file_get_contents('app/inside.php'));
+            $this->assertSame('<?php return [2];', file_get_contents($outside));
+        } finally {
+            if (is_link('app/alias.php'))
+                unlink('app/alias.php');
+            unlink($outside);
+        }
+    }
+
+    public function test_configured_hardlink_and_protected_locations_are_rejected(): void
+    {
+        $outside = tempnam(dirname($this->directory), 'bs-hardlink-');
+        $source = '<?php return [1];';
+        file_put_contents($outside, $source);
+        file_put_contents('inside.php', $source);
+        mkdir('vendor');
+        file_put_contents('vendor/blocked.php', $source);
+        try {
+            $paths = [ 'vendor/blocked.php' ];
+            if (@link($outside, 'alias.php'))
+                $paths[] = 'alias.php';
+            foreach ($paths as $path) {
+                file_put_contents('bracketsmith.json', json_encode([ 'include' => [ 'inside.php', $path ] ]));
+                [ $code, $out ] = $this->cli([ '--output=json' ]);
+                $this->assertSame(1, $code);
+                $this->assertSame('PATH_REJECTED', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
+                $this->assertSame($source, file_get_contents('inside.php'));
+                $this->assertSame($source, file_get_contents($outside));
+                $this->assertSame($source, file_get_contents('vendor/blocked.php'));
+            }
+        } finally {
+            if (file_exists('alias.php'))
+                unlink('alias.php');
+            unlink($outside);
+        }
+    }
+
+    public function test_text_output_escapes_untrusted_controls_without_changing_json(): void
+    {
+        if (DIRECTORY_SEPARATOR === '\\')
+            $this->markTestSkipped('Control characters are not supported in Windows names.');
+        $path = "test\x1b[0m.php";
+        file_put_contents($path, '<?php return [1];');
+        foreach ([ [ '--check', $path ], [ '--verbose', '--dry-run', $path ], [ '--check', "missing\x1b.php" ] ] as $args) {
+            [ $code, $out, $error ] = $this->cli($args);
+            $this->assertStringNotContainsString("\x1b", $out . $error);
+            $this->assertStringContainsString('\\x1B', $out . $error);
+        }
+        [ $code, $out ] = $this->cli([ '--check', '--output=json', $path ]);
+        $this->assertSame(2, $code);
+        $this->assertSame('escaped-bytes', json_decode($out, true)[ 'result' ][ 'files' ][ 0 ][ 'pathEncoding' ]);
+    }
+
+    public function test_malformed_source_never_emits_raw_tokenizer_controls(): void
+    {
+        $input = "<?php \x1b[0m; \$a=[1];";
+        file_put_contents('malformed.php', $input);
+        [ $code, $out, $error ] = $this->cli([ '--check', 'malformed.php' ]);
+        $this->assertSame(1, $code);
+        $this->assertStringNotContainsString("\x1b", $out . $error);
+        [ $code, $out, $error ] = $this->cli([ '--check', '--output=json', 'malformed.php' ]);
+        $this->assertSame(1, $code);
+        $this->assertSame('', $error);
+        $this->assertSame('INVALID_SYNTAX', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
+        $this->assertSame($input, file_get_contents('malformed.php'));
+    }
+
     public function test_check_reports_all_differences_without_writing(): void
     {
         mkdir('source files');

@@ -36,6 +36,15 @@ final class CoreConformanceTest extends TestCase
         }
     }
 
+    public function test_many_closing_brackets_preserve_exact_bytes_and_idempotence(): void
+    {
+        $native = new BracketFormatter();
+        $source = '<?php ' . str_repeat('$a = [ 1  ];' . "\n", 512);
+        $expected = '<?php ' . str_repeat('$a = [ 1 ];' . "\n", 512);
+        $this->assertSame($expected, $native->format($source));
+        $this->assertSame($expected, $native->format($expected));
+    }
+
     private static function significant(string $source): array
     {
         return array_values(array_filter(token_get_all($source, TOKEN_PARSE), static function ($token) {

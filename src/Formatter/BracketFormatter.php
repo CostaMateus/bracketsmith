@@ -7,8 +7,20 @@ final class BracketFormatter
 {
     public function format( string $content ) : string
     {
-        $tokens = token_get_all( $content );
+        $tokens = \BracketSmith\Formatter\Tokenizer::read( $content );
         $result = "";
+        $pending = "";
+        // Hold only trailing horizontal whitespace; never trim the accumulated prefix.
+        $append = static function ( string $text ) use ( &$result, &$pending ) : void {
+            $prefix = rtrim( $text, " \t\f\v" );
+            if ( $prefix !== "" )
+            {
+                $result .= $pending . $prefix;
+                $pending = substr( $text, strlen( $prefix ) );
+            }
+            else
+                $pending .= $text;
+        };
         $contexts = [];
         $attribute_depth = 0;
         $attribute_token = defined( 'T_ATTRIBUTE' ) ? T_ATTRIBUTE : null;
@@ -18,13 +30,13 @@ final class BracketFormatter
             if ( $contexts === [] && is_array( $token ) && $token[ 0 ] === $attribute_token )
             {
                 $attribute_depth++;
-                $result .= $token[ 1 ];
+                $append( $token[ 1 ] );
                 continue;
             }
 
             if ( $attribute_depth > 0 )
             {
-                $result .= is_array( $token ) ? $token[ 1 ] : $token;
+                $append( is_array( $token ) ? $token[ 1 ] : $token );
                 if ( $token === '[' )
                     $attribute_depth++;
                 elseif ( $token === ']' )
@@ -39,7 +51,7 @@ final class BracketFormatter
                     && strpbrk( $token[ 1 ], "\r\n" ) === false )
                     continue;
 
-                $result .= $token[ 1 ];
+                $append( $token[ 1 ] );
 
                 if ( $token[ 0 ] === T_START_HEREDOC )
                     $contexts[] = T_END_HEREDOC;
@@ -55,7 +67,7 @@ final class BracketFormatter
             if ( $token === 'b"' || $token === 'B"' )
             {
                 $contexts[] = '"';
-                $result .= $token;
+                $append( $token );
                 continue;
             }
 
@@ -66,7 +78,7 @@ final class BracketFormatter
                 else
                     $contexts[] = $token;
 
-                $result .= $token;
+                $append( $token );
                 continue;
             }
 
@@ -77,13 +89,13 @@ final class BracketFormatter
                 elseif ( $token === '}' && end( $contexts ) === '}' )
                     array_pop( $contexts );
 
-                $result .= $token;
+                $append( $token );
                 continue;
             }
 
             if ( $token === "[" )
             {
-                $result .= "[";
+                $append( "[" );
                 $next_token = $tokens[ $index + 1 ] ?? null;
                 $next_text = is_array( $next_token ) ? $next_token[ 1 ] : $next_token;
 
@@ -95,7 +107,7 @@ final class BracketFormatter
                 }
 
                 if ( $next_text !== "]" && $next_text !== null && ! preg_match( '/^[ \r\n\t\f\v]/', $next_text ) )
-                    $result .= " ";
+                    $append( " " );
 
                 continue;
             }
@@ -105,19 +117,19 @@ final class BracketFormatter
                 $previous = $tokens[ $index - 1 ] ?? null;
                 if ( ! is_array( $previous ) || $previous[ 0 ] !== T_WHITESPACE
                     || strpbrk( $previous[ 1 ], "\r\n" ) === false )
-                    $result = rtrim( $result, " \t\f\v" );
+                    $pending = "";
 
-                if ( $result !== "" && substr( $result, -1 ) !== "[" && ! preg_match( '/[ \r\n\t\f\v]\z/', $result ) )
-                    $result .= " ";
+                if ( $pending === "" && $result !== "" && strpos( "[ \r\n\t\f\v", $result[ strlen( $result ) - 1 ] ) === false )
+                    $append( " " );
 
-                $result .= "]";
+                $append( "]" );
                 continue;
             }
 
-            $result .= $token;
+            $append( $token );
         }
 
-        return $result;
+        return $result . $pending;
     }
 
 }

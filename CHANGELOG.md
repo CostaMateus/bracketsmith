@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.2 - 2026-12-26
+
+- perf(core): avoid rescanning accumulated output for closing brackets.
+- fix(security): confine implicit Core paths to the project root while retaining deliberate trusted legacy selections.
+- fix(reporting): escape untrusted terminal controls in human-readable diagnostics and fail safely on tokenizer warnings.
+- ci(compatibility): add an aggregate gate, isolated experimental jobs, PR concurrency and a staged smoke-test policy.
+
 ## 0.9.1 - 2026-12-26
 
 - fix(filesystem): reject ambiguous POSIX paths in strict file selection without aliasing distinct filesystem identities. Preserve Windows separator handling, legacy Core, and read-only Git/cache boundaries.

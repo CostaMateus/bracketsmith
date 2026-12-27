@@ -13,7 +13,7 @@ final class StaticPhpConfig
     public static function parse(string $source): array
     {
         $parser = new self();
-        foreach (token_get_all($source, TOKEN_PARSE) as $token) {
+        foreach (\BracketSmith\Formatter\Tokenizer::read($source, TOKEN_PARSE) as $token) {
             if (is_array($token) && in_array($token[ 0 ], [ T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ], true))
                 continue;
             $parser->tokens[] = $token;

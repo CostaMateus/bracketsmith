@@ -44,8 +44,13 @@ execution runtime. Legacy Core checks changed output; explicit API/custom
 and Full use isolated lint. Preview never changes source; unchanged files
 are not rewritten. No multi-file transaction, thread-safety, ACL/xattr
 preservation, absolute RSS limit or power-loss durability is guaranteed.
-Security boundaries differ by flow; the stricter API and Full rules are not
-silently imposed on historically supported legacy paths.
+Security boundaries differ by flow. Implicit Core discovery and repository
+configuration are confined to the canonical project root and preflighted
+before source processing (including preview). Trusted explicit CLI paths,
+direct legacy facade calls and programmatic setInclude retain intentional
+legacy path semantics. The stricter API, custom, incremental and Full
+boundaries are not relaxed. Text diagnostics escape untrusted control bytes;
+JSON paths and diff constraints retain their existing contracts.
 
 Public behavior is exercised by explicit signature checks, raw fixtures,
 installed CLI checks and integration tests. Any change to documented
