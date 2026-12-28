@@ -30,7 +30,7 @@ jobs:
       full_run: ${{ steps.plan.outputs.full_run }}
       tag: ${{ steps.plan.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s .github/scripts -p 'test_ci_policy.py'
@@ -49,8 +49,10 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.test) }}
     name: PHP ${{ matrix.php }} / ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ matrix.php }}
           extensions: dom, mbstring, tokenizer, xml, xmlwriter
@@ -68,8 +70,10 @@ jobs:
     name: Code Style
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: tokenizer
@@ -89,8 +93,10 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.core) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ matrix.php }}
           extensions: tokenizer, json
@@ -104,6 +110,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           composer "--working-dir=$local" update --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          composer "--working-dir=$local" audit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           php tests/integration/verify.php (Join-Path $local 'vendor/bin/bracketsmith') core
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           php tests/integration/incremental.php (Join-Path $local 'vendor/bin/bracketsmith') core
@@ -112,6 +120,8 @@ jobs:
           php tests/integration/prepare.php $env:COMPOSER_HOME core
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           composer global update --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          composer global audit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           php tests/integration/verify.php (Join-Path $env:COMPOSER_HOME 'vendor/bin/bracketsmith') core
           exit $LASTEXITCODE
@@ -126,8 +136,10 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.full) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ matrix.php }}
           extensions: dom, mbstring, tokenizer, xml, xmlwriter
@@ -151,6 +163,8 @@ jobs:
           php tests/integration/prepare.php $env:COMPOSER_HOME full
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           composer global update --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          composer global audit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           php tests/integration/verify.php (Join-Path $env:COMPOSER_HOME 'vendor/bin/bracketsmith') full
           exit $LASTEXITCODE
@@ -166,8 +180,10 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.experimental) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ matrix.php }}
           extensions: dom, mbstring, tokenizer, xml, xmlwriter
@@ -191,6 +207,8 @@ jobs:
           php tests/integration/prepare.php $env:COMPOSER_HOME full
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           composer global update --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          composer global audit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           php tests/integration/verify.php (Join-Path $env:COMPOSER_HOME 'vendor/bin/bracketsmith') full
           exit $LASTEXITCODE
@@ -209,8 +227,10 @@ jobs:
           - laravel: '13'
             php: '8.4'
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ matrix.php }}
           extensions: dom, mbstring, tokenizer, xml, xmlwriter, curl
@@ -229,7 +249,7 @@ jobs:
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || needs.plan.outputs.full_run == 'true')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - run: python3 .github/scripts/ci_policy.py gate
@@ -244,7 +264,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
