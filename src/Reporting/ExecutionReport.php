@@ -44,7 +44,7 @@ final class ExecutionReport
             $path = substr($path, strlen($root));
         while (substr($path, 0, 2) === './')
             $path = substr($path, 2);
-        if (!preg_match('//u', $path) || preg_match('/\p{Cc}|\p{Cf}/u', $path))
+        if (!preg_match('//u', $path) || preg_match('/\p{Cc}|\p{Cf}|\p{Zl}|\p{Zp}/u', $path))
             return [ 'path' => implode('', array_map(static fn($c) => sprintf('\\x%02X', ord($c)), str_split($path))), 'pathEncoding' => 'escaped-bytes' ];
         return [ 'path' => $path ];
     }

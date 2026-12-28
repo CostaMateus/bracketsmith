@@ -1,4 +1,4 @@
-# Declarative extensions (v0.8)
+# Declarative extensions
 
 Core remains the default. Full still requires the explicitly installed, pinned
 PHP-CS-Fixer shim (3.95.33). Installing BracketSmith does not discover or enable
@@ -158,7 +158,7 @@ Ordinary list, help, version, init and import do not discover bundles.
 | Presets / custom rules | 128 each |
 | Direct parents | 8 |
 | Graph depth (including base) / JSON depth | 16 / 32 |
-| Source/output per file in custom/API flow | 16 MiB |
+| Source/output per file in extended Full / custom / API flow | 16 MiB |
 | Complete convergence passes | 4 |
 
 Bundle paths are local relative lowercase `.json` paths with slash
@@ -196,5 +196,4 @@ of PHP class layout or numeric tokenizer IDs. The
 `tests/fixtures/portable-v1/manifest.json` fixtures include exact input/output
 bytes, SHA-256 digests, minimum PHP versions, operations, expected status,
 exit code and diagnostics. The manifest also records portable graph-resolution and unsafe-path cases, including cycles, inheritance order and Windows path forms. Source fixtures are stored as raw files rather than assuming
-UTF-8 source. Full still uses PHP-CS-Fixer; this specification is not a Rust
-implementation or a guarantee of future engine equivalence.
+UTF-8 source. Full still uses PHP-CS-Fixer; this specification is not a guarantee of future engine equivalence.

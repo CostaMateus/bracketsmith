@@ -231,7 +231,7 @@ final class DeveloperExperienceTest extends TestCase
     public function test_diff_rejects_terminal_control_sequences(): void
     {
         $path = $this->directory . '/example.php';
-        foreach ([ "\rOVERWRITE", "\xC2\x9B" . "31m" ] as $control) {
+        foreach ([ "\rOVERWRITE", "\xC2\x9B" . "31m", "\u{2028}", "\u{2029}" ] as $control) {
             $original = "<?php return [1]; /* " . $control . " */";
             file_put_contents($path, $original);
             [ $code, $out, $err ] = $this->command([ '--diff', 'example.php' ]);
@@ -241,6 +241,39 @@ final class DeveloperExperienceTest extends TestCase
             $this->assertSame(1, $code);
             $this->assertSame('DIFF_UNAVAILABLE', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
             $this->assertSame($original, file_get_contents($path));
+        }
+    }
+
+    public function test_diff_renderer_rejects_unsafe_path_or_either_changed_side(): void
+    {
+        foreach ([ "\u{2028}", "\u{2029}" ] as $separator)
+            foreach ([
+                [ 'file' . $separator . '.php', 'old', 'new' ],
+                [ 'file.php', 'old' . $separator, 'new' ],
+                [ 'file.php', 'old', 'new' . $separator ],
+            ] as $case) {
+                try {
+                    \BracketSmith\Reporting\DiffRenderer::render(...$case);
+                    $this->fail('Unsafe diff unexpectedly accepted.');
+                } catch (\RuntimeException $error) {
+                    $this->assertStringContainsString('Diff cannot safely represent', $error->getMessage());
+                }
+            }
+    }
+
+    public function test_unicode_line_separators_remain_in_formatted_source(): void
+    {
+        foreach ([ "\u{2028}", "\u{2029}" ] as $separator) {
+            $path = $this->directory . '/example.php';
+            $original = '<?php return [1]; /* ' . $separator . ' */';
+            file_put_contents($path, $original);
+            [ $code, $out ] = $this->command([ '--check', '--output=json', 'example.php' ]);
+            $this->assertSame(2, $code, $out);
+            $this->assertSame($original, file_get_contents($path));
+            [ $code, $out ] = $this->command([ 'example.php' ]);
+            $this->assertSame(0, $code, $out);
+            $this->assertSame('<?php return [ 1 ]; /* ' . $separator . ' */', file_get_contents($path));
+            $this->assertSame(0, $this->command([ '--check', 'example.php' ])[ 0 ]);
         }
     }
 
@@ -316,6 +349,49 @@ final class DeveloperExperienceTest extends TestCase
         file_put_contents($this->directory . '/bracketsmith.json', '{"format":{"mode":"core","mode":"core"}}');
         $this->assertSame(0, $this->command([ '--list-presets' ])[ 0 ]);
         $this->assertSame(1, $this->command([ '--check', 'input.php' ])[ 0 ]);
+    }
+
+    public function test_implicit_configuration_rejects_links_and_non_regular_files(): void
+    {
+        $path = $this->directory . '/bracketsmith.json';
+        $target = $this->directory . '/other.json';
+        $source = '<?php return [1];';
+        file_put_contents($this->directory . '/input.php', $source);
+        file_put_contents($target, '{"format":{"mode":"core"}}');
+        if (@symlink($target, $path)) {
+            [ $code, $out ] = $this->command([ '--output=json', 'input.php' ]);
+            unlink($path);
+            $this->assertSame(1, $code, $out);
+            $this->assertSame($source, file_get_contents($this->directory . '/input.php'));
+            $this->assertSame('{"format":{"mode":"core"}}', file_get_contents($target));
+            if (@symlink($this->directory . '/missing.json', $path)) {
+                [ $code, $out ] = $this->command([ '--output=json', 'input.php' ]);
+                unlink($path);
+                $this->assertSame(1, $code, $out);
+            }
+        }
+        if (DIRECTORY_SEPARATOR === '/' && is_readable('/dev/zero') && @symlink('/dev/zero', $path)) {
+            try {
+                \BracketSmith\Pipeline\Process::run([ PHP_BINARY, dirname(__DIR__) . '/bin/bracketsmith',
+                    '--output=json', 'input.php' ], $this->directory, 5);
+                $this->fail('A non-terminating configuration target was accepted.');
+            } catch (\BracketSmith\Pipeline\ProcessFailure $error) {
+                $this->assertStringContainsString('INVALID_CONFIG', $error->getMessage());
+            } finally {
+                unlink($path);
+            }
+            $this->assertSame($source, file_get_contents($this->directory . '/input.php'));
+        }
+        mkdir($path);
+        try {
+            [ $code, $out ] = $this->command([ '--output=json', 'input.php' ]);
+            $this->assertSame(1, $code, $out);
+            $this->assertSame($source, file_get_contents($this->directory . '/input.php'));
+        } finally {
+            rmdir($path);
+        }
+        file_put_contents($path, '{"format":{"mode":"core"}}');
+        $this->assertSame(2, $this->command([ '--check', 'input.php' ])[ 0 ]);
     }
 
     public function test_oversized_opt_in_is_rejected_but_legacy_size_is_preserved(): void

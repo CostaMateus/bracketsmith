@@ -87,3 +87,7 @@ BracketSmith is in the 0.x series. Tag and release decisions remain explicit.
 Before publishing an approved version, replace its unreleased heading with
 the release date (YYYY-MM-DD). Never move or rewrite published tags just to
 correct documentation.
+
+For public behavior changes, follow [public contracts](docs/contracts.md) and
+[maintenance policy](docs/support.md). Report vulnerabilities privately as
+described in [SECURITY.md](SECURITY.md).

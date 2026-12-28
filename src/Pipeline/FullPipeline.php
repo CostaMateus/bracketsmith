@@ -29,14 +29,15 @@ final class FullPipeline
         try {
             if ( ! @mkdir( $directory . '/files', 0700 ) )
                 throw new RuntimeException( 'Cannot create isolated file directory.' );
-            $engine->prepare( $directory, $rules, $format[ 'allowRisky' ], $format[ 'targetPhp' ] ?? null, isset($format[ '_extensionMeta' ]) );
+            $extended = isset($format[ '_extensionMeta' ]);
+            $engine->prepare( $directory, $rules, $format[ 'allowRisky' ], $format[ 'targetPhp' ] ?? null, $extended );
             $operations = $format[ '_customOperations' ] ?? [];
             $writer = new AtomicFileWriter();
             foreach ( $files as $index => &$file ) {
                 $path = $file[ 'path' ];
                 $finder->select( [ $path ] );
                 $snapshot = null;
-                if ($operations) {
+                if ($extended) {
                     $path = SafePath::file(SafePath::cwd(), $path, '.php');
                     [ $content, $snapshot ] = SafePath::read($path, Catalog::MAX_SOURCE, 'RESOURCE_LIMIT');
                 } else
@@ -62,7 +63,7 @@ final class FullPipeline
                 $engine->format( $directory );
                 return [];
             }
-            return $this->formatStaged($directory, $engine, $files, $operations, (bool) $operations, isset($format[ '_extensionMeta' ]));
+            return $this->formatStaged($directory, $engine, $files, $operations, $extended, $extended);
         } finally {
             $this->remove( $directory );
         }

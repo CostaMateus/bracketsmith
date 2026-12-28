@@ -36,15 +36,7 @@ final class Configuration
         if ( file_exists( $path ) || is_link( $path ) ) {
             $json = $inspect
                 ? SafePath::read(SafePath::file(SafePath::cwd(), 'bracketsmith.json', '.json', true), Catalog::MAX_BUNDLE, 'EXTENSION_INVALID')[ 0 ]
-                : @file_get_contents($path, false, null, 0, Catalog::MAX_BUNDLE + 1);
-            if (!$inspect && is_string($json) && strlen($json) > Catalog::MAX_BUNDLE) {
-                if (self::extended(self::$overrides) || ExtensionProbe::declared($path))
-                    throw new ExtensionFailure();
-                // A large configuration without opt-in keeps the prior size contract.
-                $json = @file_get_contents($path);
-            }
-            if ( $json === false )
-                throw new InvalidArgumentException( 'Cannot read bracketsmith.json.' );
+                : self::readConfiguration($path);
             $config = StrictJson::decode( $json, $inspect ? 32 : 512, $inspect );
             if ( ! $config instanceof stdClass )
                 throw new InvalidArgumentException( 'bracketsmith.json must contain an object.' );
@@ -96,6 +88,46 @@ final class Configuration
                 throw new ExtensionFailure('INVALID_CONFIG');
             throw $error;
         }
+    }
+
+    /** Read only a regular local configuration, keeping the legacy size contract. */
+    private static function readConfiguration(string $path): string
+    {
+        clearstatcache(true, $path);
+        $before = @lstat($path);
+        if (!$before || ($before[ 'mode' ] & 0170000) !== 0100000 || is_link($path))
+            throw new InvalidArgumentException('Cannot read bracketsmith.json.');
+        $handle = @fopen($path, 'rb');
+        if (!$handle)
+            throw new InvalidArgumentException('Cannot read bracketsmith.json.');
+        try {
+            $opened = fstat($handle);
+            self::verifyConfiguration($before, $opened);
+            $size = $before[ 'size' ];
+            if ($size > Catalog::MAX_BUNDLE) {
+                if (self::extended(self::$overrides) || ExtensionProbe::declared($handle, $size))
+                    throw new ExtensionFailure();
+                // Large regular configurations without opt-in retain their prior size contract.
+                if (!rewind($handle))
+                    throw new InvalidArgumentException('Cannot read bracketsmith.json.');
+            }
+            $json = stream_get_contents($handle, $size);
+            self::verifyConfiguration($before, fstat($handle));
+            clearstatcache(true, $path);
+            self::verifyConfiguration($before, @lstat($path));
+            if ($json === false || strlen($json) !== $size || is_link($path))
+                throw new InvalidArgumentException('Cannot read bracketsmith.json.');
+            return $json;
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    private static function verifyConfiguration(array $before, $current): void
+    {
+        foreach ([ 'dev', 'ino', 'mode', 'nlink', 'size', 'mtime', 'ctime' ] as $key)
+            if (!$current || $before[ $key ] !== $current[ $key ])
+                throw new InvalidArgumentException('Cannot read bracketsmith.json.');
     }
 
     public static function paths( $paths, string $key ) : void

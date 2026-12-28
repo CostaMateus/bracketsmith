@@ -39,9 +39,23 @@ final class PublicContractTest extends TestCase
         foreach ($contracts as $name => [ $final, $methods ]) {
             $class = new ReflectionClass($name);
             $this->assertSame($final, $class->isFinal());
+            $public = array_map(static function (\ReflectionMethod $method): string {
+                return $method->getName();
+            }, $class->getMethods(\ReflectionMethod::IS_PUBLIC));
+            // The result constructor is accessible internally but not a consumer contract.
+            if ($name === FormatResult::class) {
+                $this->assertStringContainsString('@internal', $class->getConstructor()->getDocComment());
+                $public = array_values(array_diff($public, [ '__construct' ]));
+            }
+            $expectedMethods = array_keys($methods);
+            sort($public);
+            sort($expectedMethods);
+            $this->assertSame($expectedMethods, $public, $name);
             foreach ($methods as $method => [ $expected, $return ]) {
                 $reflection = $class->getMethod($method);
                 $this->assertTrue($reflection->isPublic());
+                $this->assertFalse($reflection->isStatic());
+                $this->assertFalse($reflection->returnsReference());
                 $actual = [];
                 foreach ($reflection->getParameters() as $parameter) {
                     $actual[] = $parameter->getName() . ':' . (string) $parameter->getType() .
@@ -104,6 +118,42 @@ final class PublicContractTest extends TestCase
             $this->assertCount(1, $subclass->visited);
             $this->assertSame(realpath($file), realpath($subclass->visited[ 0 ]));
             $this->assertSame($source, file_get_contents($file));
+        } finally {
+            unlink($file);
+            rmdir($root);
+        }
+    }
+
+    public function test_explicit_api_named_arguments_preview_apply_and_repeat(): void
+    {
+        $root = realpath(sys_get_temp_dir()) . '/bs-stable-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $file = $root . '/input.php';
+        $source = '<?php return [1];';
+        file_put_contents($file, $source);
+        try {
+            $formatter = PHP_VERSION_ID >= 80000
+                ? eval('return new \\BracketSmith\\Api\\Formatter(projectRoot: $root);')
+                : new Formatter($root);
+            $preview = PHP_VERSION_ID >= 80000
+                ? eval('return $formatter->formatFile(path: "input.php", options: []);')
+                : $formatter->formatFile('input.php');
+            $string = PHP_VERSION_ID >= 80000
+                ? eval('return $formatter->formatString(source: $source, options: [], filename: "input.php");')
+                : $formatter->formatString($source);
+            $this->assertSame($preview->toArray(), $string->toArray());
+            $this->assertSame('<?php return [ 1 ];', $preview->getOutput());
+            $this->assertSame($source, file_get_contents($file));
+            $applied = PHP_VERSION_ID >= 80000
+                ? eval('return $formatter->applyFile(path: "input.php", options: []);')
+                : $formatter->applyFile('input.php');
+            $this->assertTrue($applied->getWritten());
+            $this->assertSame($preview->getOutput(), file_get_contents($file));
+            $again = $formatter->applyFile('input.php');
+            $this->assertSame([ 'schemaVersion' => 1, 'status' => 'unchanged', 'changed' => false,
+                'written' => false, 'exitCode' => 0, 'diagnostics' => [] ], $again->toArray());
+            $this->assertSame($formatter->listPresets(), $formatter->listPresets([]));
+            $this->assertSame($formatter->listRules(), $formatter->listRules([]));
         } finally {
             unlink($file);
             rmdir($root);

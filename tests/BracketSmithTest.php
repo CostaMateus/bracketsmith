@@ -136,6 +136,40 @@ class BracketSmithTest extends TestCase
         $this->assertSame('escaped-bytes', json_decode($out, true)[ 'result' ][ 'files' ][ 0 ][ 'pathEncoding' ]);
     }
 
+    public function test_unicode_line_separators_cannot_forge_console_lines(): void
+    {
+        foreach ([ "\u{2028}", "\u{2029}" ] as $separator) {
+            $text = 'before' . $separator . 'after';
+            $escaped = '\\xE2\\x80' . ($separator === "\u{2028}" ? '\\xA8' : '\\xA9');
+            $this->assertSame('before' . $escaped . 'after', \BracketSmith\Reporting\ConsoleReporter::safe($text));
+            $path = 'line' . $separator . '.php';
+            $entry = \BracketSmith\Reporting\ExecutionReport::path($path);
+            $this->assertSame('escaped-bytes', $entry[ 'pathEncoding' ]);
+            $this->assertSame($path, preg_replace_callback('/\\\\x([0-9A-F]{2})/', static fn($m) => chr(hexdec($m[ 1 ])), $entry[ 'path' ]));
+            if (DIRECTORY_SEPARATOR === '/') {
+                file_put_contents($path, '<?php return [1];');
+                foreach ([ [ '--check', $path ], [ '--verbose', '--dry-run', $path ], [ '--check', 'missing' . $separator . '.php' ] ] as $args) {
+                    [ $code, $out, $error ] = $this->cli($args);
+                    $this->assertStringNotContainsString($separator, $out . $error);
+                    $this->assertStringContainsString($escaped, $out . $error);
+                }
+                [ $code, $out ] = $this->cli([ '--check', '--output=json', $path ]);
+                $this->assertSame(2, $code);
+                $this->assertSame($entry, array_intersect_key(json_decode($out, true)[ 'result' ][ 'files' ][ 0 ], $entry));
+                [ $code, $out, $error ] = $this->cli([ '--diff', $path ]);
+                $this->assertSame(1, $code);
+                $this->assertStringNotContainsString($separator, $out . $error);
+                [ $code, $out ] = $this->cli([ '--diff', '--output=json', $path ]);
+                $this->assertSame(1, $code);
+                $report = json_decode($out, true);
+                $this->assertSame('DIFF_UNAVAILABLE', $report[ 'diagnostics' ][ 0 ][ 'code' ]);
+                $this->assertArrayNotHasKey('diff', $report[ 'result' ][ 'files' ][ 0 ]);
+                $this->assertSame('<?php return [1];', file_get_contents($path));
+            }
+        }
+        $this->assertSame('Português — 日本語', \BracketSmith\Reporting\ConsoleReporter::safe('Português — 日本語'));
+    }
+
     public function test_malformed_source_never_emits_raw_tokenizer_controls(): void
     {
         $input = "<?php \x1b[0m; \$a=[1];";

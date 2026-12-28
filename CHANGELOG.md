@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased (1.0.0 candidate)
+
+- docs(contracts): establish stable public interfaces, SemVer, migration and support policies.
+- docs(security): document reporting and trust boundaries.
+- ci(security): pin verified action revisions and audit consumer dependencies.
+- test(contracts): strengthen stable interface and installed consumer checks.
+
+- fix(security): reject linked or non-regular implicit configuration files and bound configuration reads to the verified file size.
+- fix(full): enforce source and staged-output limits for every opted-in Full extension context, including engine-only presets.
+
+- fix(ci): isolate compatibility planning and gating from pull-request code and restrict runner selection to hosted labels.
+
+- fix(reporting): neutralize Unicode line and paragraph separators in diagnostics and reject unsafe diffs.
+
+No dependency changes are planned.
+
 ## 0.9.2 - 2026-12-26
 
 - perf(core): avoid rescanning accumulated output for closing brackets.

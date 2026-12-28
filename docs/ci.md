@@ -16,7 +16,13 @@ and tags run four. Manual dispatch always runs the full matrix. The
 plan and gate jobs and tag identity proof are additional to matrix counts.
 
 Before tagging, require the successful post-merge workflow runs and, for
-the rollout release, a full dispatch on the exact merge commit. Use a
+the first stable release, a full dispatch on the exact merge commit. Use a
 lightweight tag. The tag workflow verifies the tag's identity, main
 ancestry and successful main push checks for the same commit. Publish
 the release manually after tag CI; verify Packagist independently.
+
+Actions use full commit SHAs matching the versions verified by the 0.9.2 CI.
+Consumer installations and development dependencies are audited. Review any
+unexpected experimental failure; only the known upstream restriction is
+non-blocking. For 1.0.0, confirm every mandatory pre-merge criterion and the
+independent security review before tagging. Do not automate release creation.
