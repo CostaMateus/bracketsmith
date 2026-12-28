@@ -289,6 +289,46 @@ PHP
     file_put_contents('app/file.php', $original);
     verify(true, $formatter->applyFile('app/file.php', $options)->getWritten(), 'Explicit API write');
     verify($preview->getOutput(), file_get_contents('app/file.php'), 'API final write bytes');
+    if ($mode === 'full') {
+        // Engine-only presets and empty / inactive extension options must be bounded too.
+        file_put_contents('bundle.json', '{"schemaVersion":1,"namespace":"team","presets":{"engine":{"extends":["bracketsmith"],"rules":{"array_syntax":{"syntax":"short"}}}},"customRules":{"comma":{"operation":"space_after_comma","spaces":1}}}');
+        $limit = \BracketSmith\Extension\Catalog::MAX_SOURCE;
+        $large = '<?php /*' . str_repeat('x', $limit - 10) . '*/ ';
+        verify($limit + 1, strlen($large), 'Oversized fixture length');
+        file_put_contents('oversized.php', $large);
+        foreach ([
+            [ 'extensions' => [] ],
+            [ 'extensions' => [ 'bundle.json' ], 'preset' => 'team:engine' ],
+            [ 'extensions' => [ 'bundle.json' ], 'customRules' => (object) [ 'team:comma' => false ] ],
+        ] as $context) {
+            $configuration = [ 'mode' => 'full' ] + $context;
+            file_put_contents('bracketsmith.json', json_encode([ 'format' => $configuration ], JSON_THROW_ON_ERROR));
+            file_put_contents('app/file.php', $original);
+            foreach ([ [ '--check' ], [ '--dry-run' ], [] ] as $operation) {
+                $result = json_decode(cli(array_merge($operation, [ '--output=json', 'app/file.php', 'oversized.php' ]), 1), true, 32, JSON_THROW_ON_ERROR);
+                verify('RESOURCE_LIMIT', $result[ 'diagnostics' ][ 0 ][ 'code' ], 'Extended Full rejects oversized source');
+                verify(false, $result[ 'complete' ], 'Oversized Full plan incomplete');
+                verify($original, file_get_contents('app/file.php'), 'Oversized Full plan preserves earlier file');
+                verify(hash('sha256', $large), hash_file('sha256', 'oversized.php'), 'Oversized source unchanged');
+            }
+        }
+        unlink('oversized.php');
+        unset($large);
+        // An exactly-at-limit source is accepted by preflight but rejected when
+        // formatting expands it beyond the per-file staged-output budget.
+        $prefix = "<?php\nreturn [1];\n?>";
+        $boundary = $prefix . str_repeat('x', $limit - strlen($prefix));
+        file_put_contents('boundary.php', $boundary);
+        file_put_contents('bracketsmith.json', '{"format":{"mode":"full","extensions":[]}}');
+        $result = json_decode(cli([ '--output=json', 'boundary.php' ], 1), true, 32, JSON_THROW_ON_ERROR);
+        verify('RESOURCE_LIMIT', $result[ 'diagnostics' ][ 0 ][ 'code' ], 'Extended Full rejects expanded staged output');
+        verify(false, $result[ 'complete' ], 'Expanded output plan incomplete');
+        verify(hash('sha256', $boundary), hash_file('sha256', 'boundary.php'), 'Expanded output source unchanged');
+        unlink('boundary.php');
+        unset($boundary);
+        file_put_contents('bundle.json', '{"schemaVersion":1,"namespace":"team","presets":{"standard":{"extends":["bracketsmith"],"customRules":{"team:comma":true}}},"customRules":{"comma":{"operation":"space_after_comma","spaces":1}}}');
+        file_put_contents('bracketsmith.json', json_encode([ 'format' => $options ], JSON_THROW_ON_ERROR));
+    }
     // Binary-prefixed interpolation must survive the native pass (including Full).
     $binarySourceLf = <<<'PHP'
 <?php

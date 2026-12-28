@@ -158,7 +158,7 @@ Ordinary list, help, version, init and import do not discover bundles.
 | Presets / custom rules | 128 each |
 | Direct parents | 8 |
 | Graph depth (including base) / JSON depth | 16 / 32 |
-| Source/output per file in custom/API flow | 16 MiB |
+| Source/output per file in extended Full / custom / API flow | 16 MiB |
 | Complete convergence passes | 4 |
 
 Bundle paths are local relative lowercase `.json` paths with slash

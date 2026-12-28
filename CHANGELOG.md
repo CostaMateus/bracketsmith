@@ -8,6 +8,7 @@
 - test(contracts): strengthen stable interface and installed consumer checks.
 
 - fix(security): reject linked or non-regular implicit configuration files and bound configuration reads to the verified file size.
+- fix(full): enforce source and staged-output limits for every opted-in Full extension context, including engine-only presets.
 
 No dependency changes are planned.
 
