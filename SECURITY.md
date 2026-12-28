@@ -21,6 +21,8 @@ effects. The maintainer will review severity, scope, and regression evidence.
 ## Trust boundaries
 
 Implicit Core discovery and configuration are confined to the canonical root.
+The implicit `bracketsmith.json` must be a regular file, not a symbolic link
+or special file; valid regular legacy configurations retain their size contract.
 Explicit legacy CLI paths, direct facade calls and setInclude are trusted
 operator selections, not a sandbox. The explicit API, Full, custom extensions,
 incremental selection and cache keep stricter path and identity checks.

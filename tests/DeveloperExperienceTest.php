@@ -318,6 +318,49 @@ final class DeveloperExperienceTest extends TestCase
         $this->assertSame(1, $this->command([ '--check', 'input.php' ])[ 0 ]);
     }
 
+    public function test_implicit_configuration_rejects_links_and_non_regular_files(): void
+    {
+        $path = $this->directory . '/bracketsmith.json';
+        $target = $this->directory . '/other.json';
+        $source = '<?php return [1];';
+        file_put_contents($this->directory . '/input.php', $source);
+        file_put_contents($target, '{"format":{"mode":"core"}}');
+        if (@symlink($target, $path)) {
+            [ $code, $out ] = $this->command([ '--output=json', 'input.php' ]);
+            unlink($path);
+            $this->assertSame(1, $code, $out);
+            $this->assertSame($source, file_get_contents($this->directory . '/input.php'));
+            $this->assertSame('{"format":{"mode":"core"}}', file_get_contents($target));
+            if (@symlink($this->directory . '/missing.json', $path)) {
+                [ $code, $out ] = $this->command([ '--output=json', 'input.php' ]);
+                unlink($path);
+                $this->assertSame(1, $code, $out);
+            }
+        }
+        if (DIRECTORY_SEPARATOR === '/' && is_readable('/dev/zero') && @symlink('/dev/zero', $path)) {
+            try {
+                \BracketSmith\Pipeline\Process::run([ PHP_BINARY, dirname(__DIR__) . '/bin/bracketsmith',
+                    '--output=json', 'input.php' ], $this->directory, 5);
+                $this->fail('A non-terminating configuration target was accepted.');
+            } catch (\BracketSmith\Pipeline\ProcessFailure $error) {
+                $this->assertStringContainsString('INVALID_CONFIG', $error->getMessage());
+            } finally {
+                unlink($path);
+            }
+            $this->assertSame($source, file_get_contents($this->directory . '/input.php'));
+        }
+        mkdir($path);
+        try {
+            [ $code, $out ] = $this->command([ '--output=json', 'input.php' ]);
+            $this->assertSame(1, $code, $out);
+            $this->assertSame($source, file_get_contents($this->directory . '/input.php'));
+        } finally {
+            rmdir($path);
+        }
+        file_put_contents($path, '{"format":{"mode":"core"}}');
+        $this->assertSame(2, $this->command([ '--check', 'input.php' ])[ 0 ]);
+    }
+
     public function test_oversized_opt_in_is_rejected_but_legacy_size_is_preserved(): void
     {
         file_put_contents($this->directory . '/input.php', '<?php return [1];');

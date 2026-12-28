@@ -7,7 +7,9 @@
 - ci(security): pin verified action revisions and audit consumer dependencies.
 - test(contracts): strengthen stable interface and installed consumer checks.
 
-No functional or dependency changes are planned.
+- fix(security): reject linked or non-regular implicit configuration files and bound configuration reads to the verified file size.
+
+No dependency changes are planned.
 
 ## 0.9.2 - 2026-12-26
 
