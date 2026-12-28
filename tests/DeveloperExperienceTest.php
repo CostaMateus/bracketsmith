@@ -231,7 +231,7 @@ final class DeveloperExperienceTest extends TestCase
     public function test_diff_rejects_terminal_control_sequences(): void
     {
         $path = $this->directory . '/example.php';
-        foreach ([ "\rOVERWRITE", "\xC2\x9B" . "31m" ] as $control) {
+        foreach ([ "\rOVERWRITE", "\xC2\x9B" . "31m", "\u{2028}", "\u{2029}" ] as $control) {
             $original = "<?php return [1]; /* " . $control . " */";
             file_put_contents($path, $original);
             [ $code, $out, $err ] = $this->command([ '--diff', 'example.php' ]);
@@ -241,6 +241,39 @@ final class DeveloperExperienceTest extends TestCase
             $this->assertSame(1, $code);
             $this->assertSame('DIFF_UNAVAILABLE', json_decode($out, true)[ 'diagnostics' ][ 0 ][ 'code' ]);
             $this->assertSame($original, file_get_contents($path));
+        }
+    }
+
+    public function test_diff_renderer_rejects_unsafe_path_or_either_changed_side(): void
+    {
+        foreach ([ "\u{2028}", "\u{2029}" ] as $separator)
+            foreach ([
+                [ 'file' . $separator . '.php', 'old', 'new' ],
+                [ 'file.php', 'old' . $separator, 'new' ],
+                [ 'file.php', 'old', 'new' . $separator ],
+            ] as $case) {
+                try {
+                    \BracketSmith\Reporting\DiffRenderer::render(...$case);
+                    $this->fail('Unsafe diff unexpectedly accepted.');
+                } catch (\RuntimeException $error) {
+                    $this->assertStringContainsString('Diff cannot safely represent', $error->getMessage());
+                }
+            }
+    }
+
+    public function test_unicode_line_separators_remain_in_formatted_source(): void
+    {
+        foreach ([ "\u{2028}", "\u{2029}" ] as $separator) {
+            $path = $this->directory . '/example.php';
+            $original = '<?php return [1]; /* ' . $separator . ' */';
+            file_put_contents($path, $original);
+            [ $code, $out ] = $this->command([ '--check', '--output=json', 'example.php' ]);
+            $this->assertSame(2, $code, $out);
+            $this->assertSame($original, file_get_contents($path));
+            [ $code, $out ] = $this->command([ 'example.php' ]);
+            $this->assertSame(0, $code, $out);
+            $this->assertSame('<?php return [ 1 ]; /* ' . $separator . ' */', file_get_contents($path));
+            $this->assertSame(0, $this->command([ '--check', 'example.php' ])[ 0 ]);
         }
     }
 

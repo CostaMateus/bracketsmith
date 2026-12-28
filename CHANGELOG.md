@@ -12,6 +12,8 @@
 
 - fix(ci): isolate compatibility planning and gating from pull-request code and restrict runner selection to hosted labels.
 
+- fix(reporting): neutralize Unicode line and paragraph separators in diagnostics and reject unsafe diffs.
+
 No dependency changes are planned.
 
 ## 0.9.2 - 2026-12-26

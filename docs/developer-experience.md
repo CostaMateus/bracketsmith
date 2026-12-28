@@ -29,6 +29,9 @@ Diff is implicitly dry-run unless check was selected. It compares the original
 with final validated output, not an intermediate Full pass. Unified text
 includes three lines of context, CRLF and missing final newline indications;
 it is a review representation, not a universal patch application guarantee.
+Unicode line and paragraph separators are unsafe in visual logs. Text diagnostics
+escape them as bytes, and diffs reject them in paths and content rather than
+rewrite the represented source.
 An unrepresentable path/content or exceeded bound returns error 1, without
 rewriting originals. Bounds: 2 MiB per input/output file, 100,000 combined
 lines, 16 MiB aggregate patches and 2,000,000 bounded comparison work units.
@@ -54,6 +57,7 @@ operation (format/dry-run/check), stats (processed/changed) and files.
 Each known file has path, status (unchanged/would_change/changed/failed/
 not_processed), attempt (1-based for the serialized path) and optional diff.
 Paths are relative when possible; paths not safely representable in UTF-8
+(including control characters and Unicode line/paragraph separators)
 are encoded as reversible hexadecimal bytes with pathEncoding=escaped-bytes.
 Core counts retain legacy semantics and Full counts canonical selections.
 A Full preparation error may have a selected count but no per-file plan.

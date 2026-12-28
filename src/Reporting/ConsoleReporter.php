@@ -25,7 +25,7 @@ final class ConsoleReporter
     {
         if ( !preg_match( '//u', $message ) )
             return 'Unrepresentable diagnostic text.';
-        return preg_replace_callback( '/[\p{Cc}\p{Cf}]/u', static fn( $match ) =>
+        return preg_replace_callback( '/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u', static fn( $match ) =>
             implode( '', array_map( static fn( $byte ) => sprintf( '\\x%02X', ord( $byte ) ), str_split( $match[ 0 ] ) ) ), $message );
     }
 
