@@ -1,6 +1,6 @@
-# Public PHP formatting API (v0.8)
+# Public PHP formatting API
 
-`BracketSmith\Api\Formatter` and `BracketSmith\Api\FormatResult` are the new
+`BracketSmith\Api\Formatter` and `BracketSmith\Api\FormatResult` are stable
 public contracts. The existing `BracketSmith\BracketSmith` facade remains
 available with its existing signatures. Internal pipeline, configuration,
 filesystem, tokenizer and cache classes are not a public API.
@@ -82,4 +82,4 @@ InvalidArgumentException on invalid or inaccessible bundles. Returned data
 does not mutate subsequent calls.
 
 See [declarative extensions](extensibility.md) for safety, limits and portable
-contracts. The API does not imply native Rust bindings or a stable internal ABI.
+contracts. The API does not imply a stable internal ABI.

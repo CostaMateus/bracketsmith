@@ -1,6 +1,6 @@
 # Developer experience
 
-The v0.6 CLI adds opt-in reporting and auxiliary commands. Core remains the
+The CLI provides opt-in reporting and auxiliary commands. Core remains the
 default; Full requires the separately installed shim 3.95.33. The existing PHP
 facade, configuration schema and exit codes are unchanged.
 

@@ -1,6 +1,6 @@
 # Public contracts
 
-This document summarizes the supported interfaces approaching 1.0.0. Internal
+This document defines the stable public interfaces for 1.0.0. Internal
 classes, private fields, tokenizer IDs and implementation details do not
 constitute a public API. The PHP runtime requirement and optional Full engine
 remain unchanged.
@@ -53,6 +53,51 @@ boundaries are not relaxed. Text diagnostics escape untrusted control bytes;
 JSON paths and diff constraints retain their existing contracts.
 
 Public behavior is exercised by explicit signature checks, raw fixtures,
-installed CLI checks and integration tests. Any change to documented
-behavior requires a deliberate decision and regression evidence. A future
-1.0.0 policy is not considered frozen by this document alone.
+installed CLI checks and integration tests. Any change to documented behavior follows the [maintenance policy](support.md) and requires regression evidence.
+
+## Inventory
+
+The [CLI reference](../README.md), [developer experience](developer-experience.md),
+[declarative extensions](extensibility.md), [presets](presets.md) and
+[incremental formatting](incremental-formatting.md) jointly define the
+supported CLI options, JSON fields, contextual metadata, diagnostic codes
+and declared limits. Public configuration keys are include, exclude and format;
+format keys are mode, preset, allowRisky, targetPhp, rules, extensions and
+customRules. The API accepts the explicit format options, not include/exclude.
+The built-in native operation names and preset catalog are stable.
+
+The complete option inventory is positional paths, `--`, `--dry-run`,
+`--check`, `--verbose`, `--help`, `--version`, `--core`, `--full`,
+`--allow-risky`, `--no-risky`, `--diff`, `--init`, `--list-presets`,
+`--list-rules`, `--cache`, `--no-cache`, `--clear-cache`, `--dirty`,
+`--with-extensions`, `--preset=NAME`, `--target-php=VERSION`,
+`--output=FORMAT`, `--import-pint=FILE`, `--import-php-cs-fixer=FILE`
+and `--changed-since=REF`. The referenced command documentation defines
+valid combinations and effect boundaries.
+
+The public diagnostic vocabulary is:
+
+- CLI/configuration: INVALID_ARGUMENT, INVALID_CONFIG, CONFIG_EXISTS.
+- Engine and validation: ENGINE_UNAVAILABLE, ENGINE_INCOMPATIBLE,
+  ENGINE_FAILURE, INVALID_SYNTAX, NOT_CONVERGENT, RESOURCE_LIMIT,
+  RULE_INVARIANT_FAILED.
+- Files and reports: FILE_READ_FAILED, FILE_WRITE_FAILED, PATH_REJECTED,
+  DIFF_UNAVAILABLE.
+- Imports: IMPORT_INVALID, IMPORT_UNSUPPORTED, IMPORT_RISK_DISABLED,
+  IMPORT_SELECTION_OMITTED, IMPORT_ENGINE_VALIDATION_REQUIRED,
+  IMPORT_SELECT_FILES.
+- Extensions: EXTENSION_INVALID, EXTENSION_UNSAFE_PATH, PRESET_CYCLE,
+  PRESET_CONFLICT.
+- Selection: GIT_UNAVAILABLE, GIT_REPOSITORY, GIT_REFERENCE, GIT_FAILURE,
+  GIT_CONFLICT.
+- Cache: CACHE_UNAVAILABLE, CACHE_INVALID, CACHE_WRITE_FAILED,
+  CACHE_CLEAR_FAILED.
+
+The three named PHP classes, their documented methods (including parameter
+names/defaults and return types), finality and legacy virtual dispatch are
+public. No other symbol is public merely because PHP makes it accessible.
+The constructor of FormatResult is internal; consumers obtain results from
+Formatter. Diagnostic codes and declared data shapes are stable; incidental
+message text, unspecified ordering, implementation details and the physical
+cache format are not public contracts. Invalid input and previously documented
+security/effect limitations are not compatibility guarantees.

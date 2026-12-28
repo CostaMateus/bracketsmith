@@ -11,7 +11,7 @@ untouched, including arrays, spaces, strings and comments inside their arguments
 
 ## Compatibility
 
-See [public contracts](docs/contracts.md) and [formatting architecture](docs/architecture.md) for supported interfaces and effect boundaries.
+See [public contracts](docs/contracts.md), [formatting architecture](docs/architecture.md), [support and maintenance](docs/support.md), [security](SECURITY.md), and the [0.9.2 migration guide](docs/migration-1.0.md).
 
 BracketSmith supports PHP **7.4** and **8.1–8.6** and requires the native
 `json` and `tokenizer` extensions.
