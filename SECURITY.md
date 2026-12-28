@@ -11,8 +11,8 @@ There is no promised response or fix deadline.
 
 Use the repository's [private vulnerability reporting facility](https://github.com/CostaMateus/bracketsmith/security/advisories/new) if available.
 Do not publish exploit details, credentials, or sensitive source code in
-public issues. If private reporting is unavailable, ask the maintainer for
-a private reporting channel without including vulnerability details.
+public issues. If private reporting is unavailable, contact the maintainer privately at
+[mateus@costamateus.com.br](mailto:mateus@costamateus.com.br).
 
 Provide the package version, PHP version, operating system, mode, relevant
 configuration and a minimal sanitized reproducer with expected and observed
