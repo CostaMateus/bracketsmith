@@ -32,6 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          # Pull-request code cannot supply the planner or required gate.
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
       - run: python3 -m unittest discover -s .github/scripts -p 'test_ci_policy.py'
       - id: plan
@@ -42,7 +44,8 @@ jobs:
   test:
     needs: plan
     if: needs.plan.outputs.test != '[]'
-    runs-on: ${{ matrix.os }}
+    # Select only literal GitHub-hosted labels, never an arbitrary matrix value.
+    runs-on: ${{ matrix.os == 'windows-latest' && 'windows-latest' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +61,9 @@ jobs:
           extensions: dom, mbstring, tokenizer, xml, xmlwriter
           coverage: none
           tools: composer:v2
+      - name: Test candidate compatibility policy
+        if: matrix.os == 'ubuntu-latest' && matrix.php == '8.4'
+        run: python3 -m unittest discover -s .github/scripts -p 'test_ci_policy.py'
       - run: composer validate --strict
       - run: composer update --prefer-dist --no-interaction --no-progress --no-plugins
       - run: php -l bin/bracketsmith
@@ -87,7 +93,8 @@ jobs:
     name: Core consumers / PHP ${{ matrix.php }} / ${{ matrix.os }}
     needs: plan
     if: needs.plan.outputs.core != '[]'
-    runs-on: ${{ matrix.os }}
+    # Select only literal GitHub-hosted labels, never an arbitrary matrix value.
+    runs-on: ${{ matrix.os == 'windows-latest' && 'windows-latest' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -130,7 +137,8 @@ jobs:
     name: Full consumers / PHP ${{ matrix.php }} / ${{ matrix.os }}
     needs: plan
     if: needs.plan.outputs.full != '[]'
-    runs-on: ${{ matrix.os }}
+    # Select only literal GitHub-hosted labels, never an arbitrary matrix value.
+    runs-on: ${{ matrix.os == 'windows-latest' && 'windows-latest' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -174,7 +182,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.experimental != '[]'
     continue-on-error: true
-    runs-on: ${{ matrix.os }}
+    # Select only literal GitHub-hosted labels, never an arbitrary matrix value.
+    runs-on: ${{ matrix.os == 'windows-latest' && 'windows-latest' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -251,6 +260,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          # Pull-request code cannot supply the planner or required gate.
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
       - run: python3 .github/scripts/ci_policy.py gate
         env:

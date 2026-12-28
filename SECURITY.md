@@ -37,5 +37,12 @@ Source writes are atomic per file where supported; a hostile OS, concurrent
 adversarial file changes, global transactions, ACL/xattr preservation and
 absolute process-tree memory limits are not guaranteed.
 
+Compatibility planning and its aggregate gate use the pull request's base
+revision, not its candidate checkout. Matrix runner selection is restricted to
+literal GitHub-hosted labels. Repository administrators must also keep privileged
+or self-hosted runners inaccessible to untrusted pull-request workflows;
+repository-controlled workflow files alone cannot enforce that infrastructure
+boundary.
+
 See [architecture](docs/architecture.md), [public contracts](docs/contracts.md)
 and [incremental formatting](docs/incremental-formatting.md).

@@ -10,6 +10,8 @@
 - fix(security): reject linked or non-regular implicit configuration files and bound configuration reads to the verified file size.
 - fix(full): enforce source and staged-output limits for every opted-in Full extension context, including engine-only presets.
 
+- fix(ci): isolate compatibility planning and gating from pull-request code and restrict runner selection to hosted labels.
+
 No dependency changes are planned.
 
 ## 0.9.2 - 2026-12-26
